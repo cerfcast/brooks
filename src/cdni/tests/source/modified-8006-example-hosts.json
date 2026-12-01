@@ -1,0 +1,13 @@
+{
+  "generic-metadata-type": "MI.SourceMetadata",
+  "generic-metadata-value": {
+    "sources": [
+      {
+        "endpoints": [
+          "brooks.rs:123"
+        ],
+        "protocol": "http/1.1"
+      }
+    ]
+  }
+}

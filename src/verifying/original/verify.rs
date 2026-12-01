@@ -33,9 +33,15 @@ use std::{
     str::FromStr,
 };
 
+#[derive(Debug, Clone)]
+pub enum SourceSource {
+    Ip(SocketAddr),
+    Host(String),
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct SourceVerificationKey {
-    pub sources: Vec<(Vec<SocketAddr>, SourceProtocol)>,
+    pub sources: Vec<(Vec<SourceSource>, SourceProtocol)>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -70,18 +76,29 @@ fn analyze_source_metadata(
     to_verify: TypedSourceMetadata<()>,
     input: MetadataAnalysisContext,
 ) -> AnalysisResult<MetadataAnalysisContext, MetadataVerificationError> {
-    let mut sources: Vec<(Vec<SocketAddr>, SourceProtocol)> = vec![];
+    let mut sources: Vec<(Vec<SourceSource>, SourceProtocol)> = vec![];
 
     for s in &to_verify.value.sources {
         let typed_protocol: SourceProtocol = s.protocol.parse()?;
 
-        let mut typed_endpoints: Vec<SocketAddr> = vec![];
+        let mut typed_endpoints: Vec<SourceSource> = vec![];
         for ep in &s.endpoints {
-            typed_endpoints.push(ep.parse().map_err(|_| {
-                MetadataVerificationError::JsonError(format!(
-                    "{ep} is not a valid IP/Port combination"
-                ))
-            })?);
+            let typed_endpoint = match ep.parse::<SocketAddr>() {
+                Ok(ip_port) => SourceSource::Ip(ip_port),
+                Err(_) => {
+                    // TODO: Be more defensive.
+
+                    // if there is no :port, append one now ...
+                    let host_with_port = if ep.contains(":") {
+                        ep.clone()
+                    } else {
+                        ep.clone() + ":80"
+                    };
+                    SourceSource::Host(host_with_port)
+                }
+            };
+
+            typed_endpoints.push(typed_endpoint);
         }
 
         sources.push((typed_endpoints, typed_protocol));
@@ -125,10 +142,10 @@ mod test_verify_source_metadata {
     use std::{assert_matches, path::Path};
 
     use crate::{
-        cdni::original::spec::{SourceMetadata, TypedSourceMetadata},
+        cdni::original::spec::TypedSourceMetadata,
         tests::read_test_file,
         verifying::{
-            original::verify::analyze_source_metadata,
+            original::verify::{SourceSource, analyze_source_metadata},
             verify::{CdniVerificationKey, MetadataAnalysisContext},
         },
     };
@@ -153,15 +170,61 @@ mod test_verify_source_metadata {
             _ => panic!("Incorrect CDNI Verification Key type returned by analyze_source_metadata"),
         };
 
-        assert_matches!(
-            *result,
-            TypedSourceMetadata {
-                tpe: _,
-                value: SourceMetadata { sources, aug: _ }
-            }
-            if sources.len() == 2 &&
-                sources[0].endpoints.len() == 2 &&
-                sources[1].endpoints.len() == 1
-        )
+        let sources = result.value.sources;
+        assert!(
+            sources.len() == 2
+                && sources[0].endpoints.len() == 2
+                && sources[1].endpoints.len() == 1
+        );
+    }
+
+    #[test]
+    fn test_verify_8006_example_hostname() {
+        let json = read_test_file(Path::new(
+            "./src/cdni/tests/source/modified-8006-example-hosts.json",
+        ));
+        let cop_metadata = serde_json::from_str::<TypedSourceMetadata<()>>(&json)
+            .expect("Could not parse JSON test file");
+        assert_eq!(
+            cop_metadata.tpe,
+            TypedSourceMetadata::<()>::typed_cdni_metadata_name()
+        );
+
+        let (_, result) = analyze_source_metadata(cop_metadata, MetadataAnalysisContext::default())
+            .expect("Could not verify valid CDNI Source Metadata");
+
+        let result = match result {
+            CdniVerificationKey::Source(source) => source,
+            _ => panic!("Incorrect CDNI Verification Key type returned by analyze_source_metadata"),
+        };
+
+        let sources = result.value.aug.sources;
+        assert!(sources.len() == 1 && sources[0].0.len() == 1);
+        assert_matches!(&sources[0].0[0], SourceSource::Host(s) if s == "brooks.rs:123");
+    }
+
+    #[test]
+    fn test_verify_8006_example_hostname_no_port() {
+        let json = read_test_file(Path::new(
+            "./src/cdni/tests/source/modified-8006-example-hosts-no-port.json",
+        ));
+        let cop_metadata = serde_json::from_str::<TypedSourceMetadata<()>>(&json)
+            .expect("Could not parse JSON test file");
+        assert_eq!(
+            cop_metadata.tpe,
+            TypedSourceMetadata::<()>::typed_cdni_metadata_name()
+        );
+
+        let (_, result) = analyze_source_metadata(cop_metadata, MetadataAnalysisContext::default())
+            .expect("Could not verify valid CDNI Source Metadata");
+
+        let result = match result {
+            CdniVerificationKey::Source(source) => source,
+            _ => panic!("Incorrect CDNI Verification Key type returned by analyze_source_metadata"),
+        };
+
+        let sources = result.value.aug.sources;
+        assert!(sources.len() == 1 && sources[0].0.len() == 1);
+        assert_matches!(&sources[0].0[0], SourceSource::Host(s) if s == "brooks.rs:80");
     }
 }

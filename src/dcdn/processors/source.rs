@@ -32,10 +32,11 @@ use crate::{
         processors::SimpleProcessorsInterpreterContext,
     },
     processing::interpret::{self, InterpretationResult},
-    verifying::original::verify::SourceVerificationKey,
+    utils::maybe_strip_port_from_hostname,
+    verifying::original::verify::{SourceSource, SourceVerificationKey},
 };
 
-use std::net::SocketAddr;
+use std::net::{SocketAddr, ToSocketAddrs};
 use std::{fmt::Debug, str::FromStr};
 
 #[derive(Debug, Clone)]
@@ -137,26 +138,39 @@ impl
 
         let mut clientb = reqwest::Client::builder();
 
+        // First, choose an endpoint at random ...
+
+        let random_idx = rand::random_range(0..self.value.aug.sources.len());
+        let (random_source, _) = &self.value.aug.sources[random_idx];
+
+        let random_idx = rand::random_range(0..random_source.len());
+        let random_endpoint = &random_source[random_idx];
+
+        let selected_surrogate = match random_endpoint {
+            SourceSource::Host(hostname_with_port) => {
+                let resolved_addrs = hostname_with_port
+                    .to_socket_addrs()
+                    .map_err(|e| Error::RuntimeError(e.into()))?
+                    .collect::<Vec<_>>();
+
+                let random_idx = rand::random_range(0..resolved_addrs.len());
+                let random_endpoint_addr = &resolved_addrs[random_idx];
+                (
+                    Some(maybe_strip_port_from_hostname(hostname_with_port)),
+                    *random_endpoint_addr,
+                )
+            }
+            SourceSource::Ip(addr) => (None, *addr),
+        };
+
         let resolver = SourceMetadataResolver {
-            addr: *self
-                .value
-                .aug
-                .sources
-                .first()
-                .ok_or(Error::AssertionFailure(
-                    "Missing sources".to_string().into(),
-                ))?
-                .0
-                .first()
-                .ok_or(Error::AssertionFailure(
-                    "Missing endpoints".to_string().into(),
-                ))?,
+            addr: selected_surrogate.1,
         };
 
         let surrogate = Surrogate {
-            host: None, // Hostnames are currently not supported as endpoints.
-            ip: Some(resolver.addr.ip()),
-            port: Some(resolver.addr.port()),
+            host: selected_surrogate.0,
+            ip: Some(selected_surrogate.1.ip()),
+            port: Some(selected_surrogate.1.port()),
         };
 
         clientb = clientb.dns_resolver(resolver);

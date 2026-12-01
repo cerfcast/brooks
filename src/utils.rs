@@ -42,3 +42,12 @@ pub fn try_to_url<A: ToString>(from: A) -> Result<url::Url, url::ParseError> {
 pub fn try_to_uri<A: ToString>(from: A) -> Result<http::Uri, http::uri::InvalidUri> {
     http::Uri::from_str(&from.to_string())
 }
+
+/// If there is a port at the end of the hostname, strip it.
+pub fn maybe_strip_port_from_hostname(hostname: &str) -> String {
+    if let Some(colon_idx) = hostname.find(":") {
+        hostname[0..colon_idx].to_string()
+    } else {
+        hostname.to_string()
+    }
+}
