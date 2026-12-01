@@ -1,15 +1,14 @@
 ## Brooks: An Implementation of Specifications Promulgated By the IETF CDNI WG
 
-Brooks is an attempt at implementing the specifications promulgated by the IETF CDNI
-working group as a library that CDN operators can use to build standards-compliant
-uCDN and dCDNs.
+Brooks is an attempt at implementing the specifications promulgated by the IETF
+CDNI working group as a library that CDN operators can use to build
+standards-compliant uCDN and dCDNs.
 
 The CDNI working group's goal is to design specifications that
 
-> ... allow the interconnection of
-> separately administered CDNs in support of the end-to-end delivery of content
-> from CSPs through multiple CDNs and ultimately to end users (via their
-> respective User Agents). (From the
+> ... allow the interconnection of separately administered CDNs in support of
+> the end-to-end delivery of content from CSPs through multiple CDNs and
+> ultimately to end users (via their respective User Agents). (From the
 > [IETF](https://datatracker.ietf.org/group/cdni/about/))
 
 Brooks started as a simple attempt to implement the
@@ -26,25 +25,33 @@ Currently, Brooks implements at least a small part of the following IETF drafts:
 1. Edge Control
 
 Building and using the library is supported on Linux, macOS and Windows. It has
-integrations with nginx, Caddy and express for building a standards-compliant dCDN --
-see [below](#dcdn-integrations).
+integrations with nginx, Caddy and express for building a standards-compliant
+dCDN -- see [below](#dcdn-integrations).
 
-To work properly, such a dCDNI also needs to be able to process CDNI Metadata, implement
-the CDNI Request Routing Redirection interface, support the CDNI Logging Interface, etc.
-While support for the IETF standards that specify those formats and interfaces is in Brooks,
-and users of the library are free to use that functionality how they please, there is an
-_example_, standalone utility (The Brooks Interconnection Server (ICS)) designed to work
-in conjunction with the integrations described [below](#dcdn-integrations). Check it out
-(and its documentation), at [github.com/cerfcast/brooks-ics](github.com/cerfcast/brooks-ics).
+To work properly, such a dCDNI also needs to be able to process CDNI Metadata,
+implement the CDNI Request Routing Redirection interface, support the CDNI
+Logging Interface, etc. While support for the IETF standards that specify those
+formats and interfaces is in Brooks, and users of the library are free to use
+that functionality how they please, there is an _example_, standalone utility
+(The Brooks Interconnection Server (ICS)) designed to work in conjunction with
+the integrations described [below](#dcdn-integrations). Check it out (and its
+documentation), at
+[github.com/cerfcast/brooks-ics](github.com/cerfcast/brooks-ics).
 
 ### Goals
 
 We want Brooks to
 
-1. Be a reliable, correct library implementation of all the specifications published
-   by the CDNI WG at the IETF.
-2. Provide building blocks for CDN operators that want to build a standards-compliant d/uCDN
-   (in the way that, e.g., Apache Arrow provides tools for ...)
+1. Be a reliable, correct library implementation of all the specifications
+   published by the CDNI WG at the IETF.
+2. Provide building blocks for CDN operators that want to build a
+   standards-compliant d/uCDN In other words, the goal of Brooks (and its
+   related libraries) is to be the [Apache Arrow](https://arrow.apache.org/) of
+   CDNI. In the way that Arrow "provide[s] building blocks for a range of use
+   cases, including high performance analytics" and serves as the basis for
+   "[m]any popular projects ... to ship columnar data efficiently or as the
+   basis for analytic engines," we want Brooks to be the basis for efficient,
+   correct, and scalable d/uCDN deployments.
 3. Be a place to experiment with novel mechanisms for using commodity hardware
    (e.g., GPUs) for processing requests handled by d/uCDNs built using Brooks.
 
@@ -55,7 +62,7 @@ Of course, those goals are all _very_ aspirational at this point!
 The library has optional features that can be enabled/disabled depending on the
 environment being used to host the library.
 
-#### dCDN Integrations 
+#### dCDN Integrations
 
 The library has built-in integrations with several popular web servers, and more
 are coming soon! If you would like to let us know which web servers to
