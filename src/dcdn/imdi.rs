@@ -114,6 +114,7 @@ pub fn interpret_interconnection_metadata(
         mode: InterpretMode::Request,
         runtime,
         req: request,
+        surrogate: None,
         res: None,
     };
 
@@ -171,6 +172,7 @@ pub fn interpret_interconnection_metadata(
         scopes: request_context.scopes,
         mode: InterpretMode::Request,
         req: request_context.req,
+        surrogate: request_context.surrogate,
         res: None,
         runtime: request_context.runtime,
     };
@@ -196,6 +198,7 @@ pub fn interpret_interconnection_metadata(
         scopes: source_context.scopes,
         mode: InterpretMode::Response,
         req: source_context.req,
+        surrogate: source_context.surrogate,
         res: source_context.res,
         runtime: source_context.runtime,
     };
@@ -323,14 +326,20 @@ pub fn interpret_interconnection_metadata(
     let sc_entity_bytes = response.body().len();
     let c_groupid = "C_GROUPID_TODO".to_string();
 
+    let (s_ip, s_port, s_hostname) = if let Some(surrogate) = response_context.surrogate {
+        (surrogate.ip, surrogate.port, surrogate.host)
+    } else {
+        (None, None, None)
+    };
+
     let lr = LogRecord {
         datetime: Some(chrono::Utc::now()),
         time_taken: Some(time_taken.elapsed()),
         protocol: Some(protocol),
         c_groupid: Some(c_groupid),
-        s_ip: None,       // Will be completed by the ICS.
-        s_port: None,     // Will be completed by the ICS.
-        s_hostname: None, // Will be completed by the ICS.
+        s_ip,
+        s_port,
+        s_hostname,
         s_ccid: None,
         s_sid: None,
         u_uri: Some(u_uri),

@@ -887,6 +887,7 @@ impl
             mode: input.mode,
             runtime: input.runtime,
             req: visitor.req,
+            surrogate: input.surrogate,
             res: visitor.res,
         };
         Ok((updated_context, (result, md)))

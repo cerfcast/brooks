@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
+use std::net::IpAddr;
+
 use chrono::Utc;
 use http::Request;
 use tokio::runtime::Handle;
@@ -36,6 +38,13 @@ use crate::{
     },
     verifying::imdv::verify_interconnection_metadata,
 };
+
+#[derive(Debug, Clone)]
+pub struct Surrogate {
+    pub host: Option<String>,
+    pub ip: Option<IpAddr>,
+    pub port: Option<u16>,
+}
 
 pub fn safe_brooks_integration_handle(
     request: &Request<Vec<u8>>,

@@ -127,6 +127,7 @@ impl
             scopes: input.scopes,
             mode: input.mode,
             runtime: input.runtime,
+            surrogate: input.surrogate,
             req,
             res: Some(res),
         };
@@ -281,6 +282,7 @@ fn interpret_allow_compress<'a>(
         scopes: input.scopes,
         mode: input.mode,
         runtime: input.runtime,
+        surrogate: input.surrogate,
         req,
         res: Some(res),
     };
@@ -519,6 +521,7 @@ mod test_allow_compress {
         SimpleProcessorsInterpreterContext {
             scopes: Default::default(),
             mode: InterpretMode::Response,
+            surrogate: None,
             runtime,
             req,
             res,

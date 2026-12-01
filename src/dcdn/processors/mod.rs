@@ -17,7 +17,11 @@
 
 //! Processors for Metadata Information.
 
-use crate::{dcdn::imdi, environment::scope::Scopes, mel::interpreter::values::TypedValue};
+use crate::{
+    dcdn::{common::Surrogate, imdi},
+    environment::scope::Scopes,
+    mel::interpreter::values::TypedValue,
+};
 
 pub mod cors;
 pub mod mel;
@@ -30,18 +34,32 @@ pub struct SimpleProcessorsInterpreterContext<'a> {
     pub mode: imdi::InterpretMode,
     pub runtime: &'a tokio::runtime::Handle,
     pub req: Box<http::Request<Vec<u8>>>,
+    pub surrogate: Option<Surrogate>,
     pub res: Option<Box<http::Response<Vec<u8>>>>,
 }
 
 impl<'a> SimpleProcessorsInterpreterContext<'a> {
-    /// Create an interpreter context based on an existing one, but with a new RR.
+    /// Create an interpreter context based on an existing one, but with a new [`http::Response`].
     pub fn with_res(self, res: Box<http::Response<Vec<u8>>>) -> Self {
         Self {
             scopes: self.scopes,
             mode: self.mode,
             runtime: self.runtime,
             req: self.req,
+            surrogate: self.surrogate,
             res: Some(res),
+        }
+    }
+
+    /// Create an interpreter context based on an existing one, but with a new [`Surrogate`].
+    pub fn with_surrogate(self, surrogate: Surrogate) -> Self {
+        Self {
+            scopes: self.scopes,
+            mode: self.mode,
+            runtime: self.runtime,
+            req: self.req,
+            surrogate: Some(surrogate),
+            res: self.res,
         }
     }
 
@@ -51,6 +69,7 @@ impl<'a> SimpleProcessorsInterpreterContext<'a> {
             mode: self.mode,
             runtime: self.runtime,
             req: self.req,
+            surrogate: self.surrogate,
             res: self.res,
         }
     }

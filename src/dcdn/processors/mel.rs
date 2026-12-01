@@ -190,6 +190,7 @@ mod test {
                 ),
                 mode: imdi::InterpretMode::Request,
                 runtime: rt.handle(),
+                surrogate: None,
                 req: Box::new(
                     http::Request::builder()
                         .uri("http://www.example.com")

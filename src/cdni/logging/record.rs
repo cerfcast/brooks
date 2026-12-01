@@ -212,7 +212,7 @@ impl TryFrom<LogRecordRaw> for LogRecord {
             s_port: match value.s_port {
                 Some(port) => Some(
                     TryInto::<u16>::try_into(port)
-                        .map_err(|f| Error::InvalidRawValue("s_ip".to_string(), f.to_string()))?,
+                        .map_err(|f| Error::InvalidRawValue("s_port".to_string(), f.to_string()))?,
                 ),
                 None => None,
             },

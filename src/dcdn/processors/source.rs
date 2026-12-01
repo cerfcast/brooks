@@ -26,6 +26,7 @@ use reqwest::{
 use crate::{
     cdni::original::spec::TypedSourceMetadata,
     dcdn::{
+        common::Surrogate,
         imdi,
         interpret::{Error, FromableRequest, MetadataInformationResultElements, Stages},
         processors::SimpleProcessorsInterpreterContext,
@@ -152,6 +153,12 @@ impl
                 ))?,
         };
 
+        let surrogate = Surrogate {
+            host: None, // Hostnames are currently not supported as endpoints.
+            ip: Some(resolver.addr.ip()),
+            port: Some(resolver.addr.port()),
+        };
+
         clientb = clientb.dns_resolver(resolver);
 
         let client = clientb.build().map_err(|e| Error::RuntimeError(e.into()))?;
@@ -180,7 +187,7 @@ impl
         });
 
         Ok((
-            input.with_res(Box::new(result?)),
+            input.with_res(Box::new(result?)).with_surrogate(surrogate),
             (None, MetadataInformationResultElements::default()),
         ))
     }
