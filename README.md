@@ -1,58 +1,52 @@
-## Brooks: An Implementation of the Metadata Expression Language
+## Brooks: An Implementation of Specifications Promulgated By the IETF CDNI WG
 
-The
-[Metadata Expression Language (MEL)](https://datatracker.ietf.org/doc/draft-ietf-cdni-metadata-expression-language/)
-is one piece of the wider puzzle being put together by the IETF's CDNI working
-group. The CDNI working group's goal is to
+Brooks is an attempt at implementing the specifications promulgated by the IETF CDNI
+working group as a library that CDN operators can use to build standards-compliant
+uCDN and dCDNs.
 
-> The goal of the CDNI Working Group is to allow the interconnection of
+The CDNI working group's goal is to design specifications that
+
+> ... allow the interconnection of
 > separately administered CDNs in support of the end-to-end delivery of content
 > from CSPs through multiple CDNs and ultimately to end users (via their
 > respective User Agents). (From the
 > [IETF](https://datatracker.ietf.org/group/cdni/about/))
 
-The MEL is the language by which CDN operators can specify whether, when and
-what metadata to apply to requests that they serve. It is used, especially, in
-the specification of the
-[CDNI Processing Stages Metadata](https://datatracker.ietf.org/doc/draft-ietf-cdni-processing-stages-metadata/).
+Brooks started as a simple attempt to implement the
+[Metadata Expression Language (MEL)](https://datatracker.ietf.org/doc/draft-ietf-cdni-metadata-expression-language/)
+and has grown from there.
 
-### Try It Out
+### Status
 
-There are a few different ways to try out the library!
+Currently, Brooks implements at least a small part of the following IETF drafts:
 
-#### MEL Explorer
+1. MEL
+1. Processing Stages
+1. Logging Interface
+1. Edge Control
 
-At the heart of Brooks is a compiler, analyzer and interpreter for MEL. In order
-to increase awareness about the power and utility of MEL, there is an online
-"compiler explorer"[^godbolt] which can be used to explore how MEL expressions
-are parsed and analyzed:
+Building and using the library is supported on Linux, macOS and Windows. It has
+integrations with nginx, Caddy and express for building a standards-compliant dCDN --
+see [below](#dcdn-integrations).
 
-[melex.brooks.cerfca.st](https://melex.brooks.cerfca.st)
-
-[^godbolt]: Yes, we are _huge_ fans of [Matt Godbolt](https://xania.org/) and
-    the eponymous ~~godbolt.org~~
-    [Compiler Explorer](https://www.compiler-explorer.org). Yes, of course we
-    named the tool in his honor!
-
-#### Other Live Demos
-
-There are several other demo deployments of the Brooks library running live and
-they are all documented in the peer repository that hosts the source code for
-tool that provides an interface between peer CDNs who want to exchange
-interconnection metadata. You can find it at
-
-[https://github.com/cerfcast/brooks-ics](https://github.com/cerfcast/brooks-ics)
+To work properly, such a dCDNI also needs to be able to process CDNI Metadata, implement
+the CDNI Request Routing Redirection interface, support the CDNI Logging Interface, etc.
+While support for the IETF standards that specify those formats and interfaces is in Brooks,
+and users of the library are free to use that functionality how they please, there is an
+_example_, standalone utility (The Brooks Interconnection Server (ICS)) designed to work
+in conjunction with the integrations described [below](#dcdn-integrations). Check it out
+(and its documentation), at [github.com/cerfcast/brooks-ics](github.com/cerfcast/brooks-ics).
 
 ### Goals
 
 We want Brooks to
 
-1. Be a reliable, correct library for parsing, manipulating and interpreting
-   MEL.
-2. Demonstrate the utility of MEL and CDNI Processing Stages (by using Brooks in
-   an HTTP server).
+1. Be a reliable, correct library implementation of all the specifications published
+   by the CDNI WG at the IETF.
+2. Provide building blocks for CDN operators that want to build a standards-compliant d/uCDN
+   (in the way that, e.g., Apache Arrow provides tools for ...)
 3. Be a place to experiment with novel mechanisms for using commodity hardware
-   (e.g., GPUs) for processing MEL.
+   (e.g., GPUs) for processing requests handled by d/uCDNs built using Brooks.
 
 Of course, those goals are all _very_ aspirational at this point!
 
@@ -61,7 +55,7 @@ Of course, those goals are all _very_ aspirational at this point!
 The library has optional features that can be enabled/disabled depending on the
 environment being used to host the library.
 
-#### Integrations
+#### dCDN Integrations 
 
 The library has built-in integrations with several popular web servers, and more
 are coming soon! If you would like to let us know which web servers to
@@ -83,10 +77,20 @@ library will
    - to build the brooks Nginx module, and
    - to install the built `nginx` binary into `nginx/install`.
 
-The brooks Nginx module source code is in `integrations/nginx/module`.
+The brooks Nginx module source code is in `integrations/nginx/module`. A sample
+configuration file is also available in that directory.
 
 Additional documentation for this feature is coming soon and will be located in
 the [`./integrations/nginx/module`](./integrations/nginx/module/) directory.
+
+<details>
+<summary>IWTR.it</summary>
+
+```console
+$ LD_LIBRARY_PATH=/path/to/lib/so/ ./sbin/nginx -c conf/brooks.conf
+```
+
+</details>
 
 ##### Caddy
 
@@ -108,6 +112,15 @@ The brooks Caddy module source code is in `integrations/caddy/module`.
 Additional documentation for this feature is coming soon and will be located in
 the [`./integrations/caddy/module`](./integrations/caddy/module/) directory.
 
+<details>
+<summary>IWTR.it</summary>
+
+```console
+$ LD_LIBRARY_PATH=/path/to/lib/so/ ./caddy run
+```
+
+</details>
+
 ##### TypeScript/Express
 
 Brooks can be built with support for exposing the Processing Stages interpreter
@@ -120,6 +133,33 @@ in `integrations/express/`.
 Additional documentation for this feature is coming soon and will be located in
 the [`./integrations/express`](./integrations/express/) directory.
 
+<details>
+<summary>IWTR.it</summary>
+
+```console
+$ LD_LIBRARY_PATH=/path/to/lib/so/ deno run brooks-express
+```
+
+</details>
+
+### Try It Out
+
+There are a few different ways to try out the library!
+
+#### MEL Explorer
+
+At the heart of Brooks is a compiler, analyzer and interpreter for MEL. In order
+to increase awareness about the power and utility of MEL, there is an online
+"compiler explorer"[^godbolt] which can be used to explore how MEL expressions
+are parsed and analyzed:
+
+[melex.brooks.cerfca.st](https://melex.brooks.cerfca.st)
+
+[^godbolt]: Yes, we are _huge_ fans of [Matt Godbolt](https://xania.org/) and
+    the eponymous ~~godbolt.org~~
+    [Compiler Explorer](https://www.compiler-explorer.org). Yes, of course we
+    named the tool in his honor!
+
 ### Documentation
 
 The core of Brooks is a Rust library for parsing and manipulating expressions of
@@ -130,7 +170,7 @@ at
 
 ### Contributing
 
-We would _love_ your contributions!
+We would _love_ your contributions! Seriously. _Seriously_.
 
 We try to follow a consistent set of rules for writing our code. You can find
 more about that in the [devdocs](./devdocs/).
