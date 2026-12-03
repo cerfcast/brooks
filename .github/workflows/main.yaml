@@ -7,25 +7,20 @@ jobs:
     name: Grammar Tests
     runs-on: ubuntu-latest
     steps:
-      - if: env.FORGEJO_ACTIONS != 'true'
-        uses: actions/checkout@v7
-      - if: env.FORGEJO_ACTIONS != 'true'
-        uses: actions/setup-node@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
         with:
           node-version: 'latest'
-      - if: env.FORGEJO_ACTIONS != 'true'
-        uses: tree-sitter/setup-action@v2
+      - uses: tree-sitter/setup-action@v2
         with:
           tree-sitter-ref: "master"
       # Because our tree-sitter code is in a subdirectory,
       # and working-directory does not apply to uses, we
       # are forced to specify calls to the CI ourselves.
       # See https://github.com/orgs/community/discussions/25742
-      - if: env.FORGEJO_ACTIONS != 'true'
-        run: tree-sitter generate
+      - run: tree-sitter generate
         working-directory: ./parser
-      - if: env.FORGEJO_ACTIONS != 'true'
-        run: tree-sitter test
+      - run: tree-sitter test
         working-directory: ./parser
   library-tests-min:
     name: Library Tests (Minimal Features)
@@ -111,11 +106,9 @@ jobs:
         shell: sh
         run: ls -latr target/doc
       - name: Upload
-        if: env.FORGEJO_ACTIONS != 'true'
         uses: actions/upload-pages-artifact@v5
         with:
           path: target/doc
       - name: Deploy Docs
-        if: env.FORGEJO_ACTIONS != 'true'
         uses: actions/deploy-pages@v5
 
