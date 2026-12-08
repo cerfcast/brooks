@@ -28,3 +28,16 @@ pub trait LoggingSerializable<E, S>: Debug + Clone {
     fn serialize(&self, span: &S, format: Format) -> Result<String, E>;
     fn supports_format(&self, format: Format) -> bool;
 }
+
+pub enum LogRecordRawFieldType {
+    String,
+    Bool,
+    Float,
+    Unsigned,
+    Date,
+    Time,
+}
+/// By implementing this trait, a type signals that it can describe its fields in terms of their [`LogRecordRawFieldType`] type.
+pub trait LogRecordDescribableRaw {
+    fn introspect() -> Vec<(String, LogRecordRawFieldType)>;
+}

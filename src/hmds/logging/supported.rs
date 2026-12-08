@@ -26,7 +26,7 @@ use crate::{
     cdni::logging::record::LogRecord,
     hmds::logging::{
         error::Error,
-        format::{Format, LoggingSerializable},
+        format::{Format, LogRecordDescribableRaw, LogRecordRawFieldType, LoggingSerializable},
         session::{AddSessionRecord, Session, Span},
     },
 };
@@ -56,6 +56,36 @@ pub struct LiRecord {
     pub sc_total_bytes: usize,
     pub sc_entity_bytes: Option<usize>,
     pub sc_cached: Option<bool>,
+}
+
+impl LogRecordDescribableRaw for LiRecord {
+    fn introspect() -> Vec<(String, LogRecordRawFieldType)> {
+        vec![
+            ("date".to_string(), LogRecordRawFieldType::Date),
+            ("time".to_string(), LogRecordRawFieldType::Time),
+            ("time_taken".to_string(), LogRecordRawFieldType::Float),
+            ("c_groupid".to_string(), LogRecordRawFieldType::String),
+            ("s_ip".to_string(), LogRecordRawFieldType::String),
+            ("s_port".to_string(), LogRecordRawFieldType::Unsigned),
+            ("s_hostname".to_string(), LogRecordRawFieldType::String),
+            ("s_ccid".to_string(), LogRecordRawFieldType::String),
+            ("s_sid".to_string(), LogRecordRawFieldType::String),
+            ("u_uri".to_string(), LogRecordRawFieldType::String),
+            ("s_uri".to_string(), LogRecordRawFieldType::String),
+            ("cs_uri".to_string(), LogRecordRawFieldType::String),
+            ("cs_method".to_string(), LogRecordRawFieldType::String),
+            ("sc_status".to_string(), LogRecordRawFieldType::String),
+            (
+                "sc_total_bytes".to_string(),
+                LogRecordRawFieldType::Unsigned,
+            ),
+            (
+                "sc_entity_bytes".to_string(),
+                LogRecordRawFieldType::Unsigned,
+            ),
+            ("sc_cached".to_string(), LogRecordRawFieldType::Bool),
+        ]
+    }
 }
 
 impl TryFrom<&LogRecord> for LiRecord {
