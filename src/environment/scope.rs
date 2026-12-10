@@ -15,7 +15,18 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-use std::{collections::HashMap, fmt::Debug, ops::Add};
+use std::{
+    collections::HashMap,
+    fmt::{self, Debug},
+    marker::PhantomData,
+    ops::Add,
+};
+
+use serde::{
+    Deserialize, Serialize,
+    de::{MapAccess, Visitor},
+    ser::SerializeMap,
+};
 
 #[derive(Debug, Clone, Default)]
 pub struct Scope<I: Clone + Default> {
@@ -110,6 +121,58 @@ impl<I: Clone + Default> Default for Scopes<I> {
         Self {
             scopes: vec![Scope::default()],
         }
+    }
+}
+
+impl<I: Default + Clone + Serialize> Serialize for Scope<I> {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        let mut seq_serializer = serializer.serialize_map(Some(self.items.len()))?;
+        for e in &self.items {
+            seq_serializer.serialize_entry(&e.0, &e.1)?;
+        }
+        seq_serializer.end()
+    }
+}
+
+impl<'de, I: Default + Clone + Deserialize<'de>> Deserialize<'de> for Scope<I> {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        struct DeserializeVisitor<I> {
+            phantom: PhantomData<I>,
+        }
+
+        impl<'de, I: Deserialize<'de>> Visitor<'de> for DeserializeVisitor<I> {
+            type Value = HashMap<String, I>;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+                formatter.write_str("Maps")
+            }
+
+            fn visit_map<M>(self, mut access: M) -> Result<Self::Value, M::Error>
+            where
+                M: MapAccess<'de>,
+            {
+                let mut result = HashMap::<String, I>::new();
+
+                // While there are entries remaining in the input, add them
+                // into our map.
+                while let Some((key, value)) = access.next_entry()? {
+                    result.insert(key, value);
+                }
+
+                Ok(result)
+            }
+        }
+        let items = deserializer.deserialize_map(DeserializeVisitor::<I> {
+            phantom: PhantomData,
+        })?;
+
+        Ok(Scope { items })
     }
 }
 

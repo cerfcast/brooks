@@ -26,6 +26,7 @@ use std::{
 };
 
 use regex::Regex;
+use serde::{Deserialize, Serialize};
 
 use crate::{
     environment::scope::Scope,
@@ -40,7 +41,7 @@ use crate::mel::{
     types::{Struct, Type},
 };
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StructValue {
     pub fields: HashMap<String, TypedValue>,
     pub tpe: Struct,
@@ -91,24 +92,51 @@ impl Display for StructValue {
     }
 }
 
-#[derive(Default, Debug, Clone)]
+#[derive(Default, Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Value {
     Integer(i64),
     Unsigned(u64),
     Real(f64),
     String(String),
     Boolean(bool),
+    #[serde(skip)]
     Regex(Regex),
     IPAddress(IpAddr),
+    #[serde(skip)]
     Function(Arc<dyn BuiltinFunction>),
     Struct(StructValue),
+    #[serde(skip)]
     ArgumentList(Vec<TypedValue>),
     Nil,
     #[default]
     Uninitialized,
 }
 
-#[derive(Default, Debug, Clone)]
+impl From<&Value> for Type {
+    fn from(value: &Value) -> Self {
+        match value {
+            Value::Integer(_) => Type::Integer,
+            Value::Unsigned(_) => Type::Unsigned,
+            Value::Real(_) => Type::Real,
+            Value::String(_) => Type::String,
+            Value::Boolean(_) => Type::Boolean,
+            Value::Regex(_) => Type::Regex,
+            Value::IPAddress(_) => Type::IPAddress,
+            Value::Function(builtin_function) => Type::Function(
+                builtin_function.name(),
+                builtin_function.return_type_calculator(),
+                builtin_function.params_type_checker(),
+            ),
+            Value::Struct(struct_value) => Type::Struct(struct_value.tpe.clone()),
+            Value::ArgumentList(_) => todo!(),
+            Value::Nil => Type::Nil,
+            Value::Uninitialized => Type::Nil,
+        }
+    }
+}
+
+#[derive(Default, Debug, Clone, Serialize, Deserialize)]
 pub struct TypedValue {
     pub value: Value,
     pub tpe: Type,
@@ -160,6 +188,15 @@ impl From<&CompiledConstant> for TypedValue {
                 value: Value::IPAddress(*ip),
                 tpe: Type::IPAddress,
             },
+        }
+    }
+}
+
+impl From<&Value> for TypedValue {
+    fn from(value: &Value) -> Self {
+        TypedValue {
+            value: value.clone(),
+            tpe: value.into(),
         }
     }
 }

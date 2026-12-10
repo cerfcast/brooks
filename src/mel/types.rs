@@ -24,6 +24,7 @@ use std::{
 
 use brooks_macros::builtin_function;
 use regex::Regex;
+use serde::{Deserialize, Serialize};
 
 use crate::{
     environment::scope::Scope,
@@ -32,10 +33,12 @@ use crate::{
 
 //BEGIN: Types
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Struct {
     pub name: String,
     fields: HashMap<String, Type>,
+    #[serde(skip)]
     wild: Vec<(Regex, Type)>,
 }
 
@@ -94,7 +97,8 @@ pub struct ParameterTypesList {
     pub params: Vec<Type>,
 }
 
-#[derive(Default, Debug, Clone)]
+#[derive(Default, Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Type {
     Boolean,
     Integer,
@@ -103,7 +107,9 @@ pub enum Type {
     String,
     Regex,
     IPAddress,
+    #[serde(skip)]
     Params(ParameterTypesList),
+    #[serde(skip)]
     Function(String, ReturnTypeCalculator, ParamsTypeCheckerGenerator),
     Struct(Struct),
     #[default]
@@ -556,5 +562,64 @@ mod test_struct {
 
         let found = s.get_field("wild").expect("Could not find wild field");
         assert_eq!(found, Type::Integer);
+    }
+}
+
+#[cfg(test)]
+mod test_serde {
+
+    use crate::{
+        environment::scope::Scope,
+        mel::types::{Struct, Type},
+    };
+
+    #[test]
+    fn test_simple_integer_serialize() {
+        let t = Type::Integer;
+        let serialized = serde_json::to_string_pretty(&t).expect("Could not serialize valid type");
+        println!("serialized: {serialized}");
+        let expected = r#""integer""#;
+        pretty_assertions::assert_str_eq!(expected, serialized);
+    }
+
+    #[test]
+    fn test_simple_struct_serialize() {
+        let mut s = Struct::new("s");
+
+        s.insert_field("testing", Type::String);
+
+        let t = Type::Struct(s);
+        let serialized = serde_json::to_string_pretty(&t).expect("Could not serialize valid type");
+        println!("serialized: {serialized}");
+        let expected = r#"{
+  "struct": {
+    "name": "s",
+    "fields": {
+      "testing": "string"
+    }
+  }
+}"#;
+        pretty_assertions::assert_str_eq!(expected, serialized);
+    }
+
+    #[test]
+    fn test_scope_types_serialize() {
+        let scope = Scope::<Type>::default();
+
+        let mut s = Struct::new("s");
+        s.insert_field("testing", Type::String);
+        let t = Type::Struct(s);
+
+        let scope = scope.insert("s", t);
+
+        let serialized =
+            serde_json::to_string_pretty(&scope).expect("Could not serialize valid type");
+        let deserialized =
+            serde_json::from_str::<Scope<Type>>(&serialized).expect("Could not deserialize");
+
+        println!("serialized: {serialized}");
+        println!("deserialized: {deserialized:?}");
+
+        panic!();
     }
 }

@@ -3048,3 +3048,45 @@ mod builtin_function_interpreter_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod serde_typed_value_tests {
+    use crate::mel::{
+        interpreter::values::{
+            StructValue, TypedValue,
+            Value::{self, String},
+        },
+        types::{Struct, Type},
+    };
+
+    #[test]
+    fn test_serialize_fundamental_value() {
+        let i = Value::Integer(1);
+        let is = serde_json::to_string_pretty(&i).expect("Could not serialize valid typed value");
+        println!("is: {is}");
+        panic!()
+    }
+
+    #[test]
+    fn test_serialize_struct_value() {
+        let mut s = Struct::new("s");
+        s.insert_field("testing", Type::String);
+
+        let mut sv = StructValue::new(s);
+
+        sv.insert_field(
+            "testing",
+            TypedValue {
+                value: String("Hello".to_string()),
+                tpe: Type::String,
+            },
+        )
+        .expect("Could not add field that is part of struct.");
+
+        let svs = serde_json::to_string_pretty(&sv).expect("Could not serialize valid typed value");
+
+        println!("svs: {svs}");
+
+        panic!()
+    }
+}
