@@ -650,7 +650,7 @@
     },
     "identifier": {
       "type": "PATTERN",
-      "value": "[_a-zA-Z][_a-zA-Z]*"
+      "value": "[_a-zA-Z][_a-zA-Z0-9]*"
     },
     "number_literal": {
       "type": "PATTERN",

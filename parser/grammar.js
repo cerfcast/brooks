@@ -102,7 +102,7 @@ export default grammar({
     _literal_expr: $ => $.literal,
 
     literal: $ => choice($.string_literal, $.number_literal, $.real_literal, $.boolean_literal, $.regex_literal, $.ip_literal),
-    identifier: _ => /[_a-zA-Z][_a-zA-Z]*/,
+    identifier: _ => /[_a-zA-Z][_a-zA-Z0-9]*/,
 
     number_literal: _ => /[0-9]+/,
     real_literal: _ => /[0-9]+\.[0-9]+/,
