@@ -632,6 +632,10 @@
         },
         {
           "type": "SYMBOL",
+          "name": "real_literal"
+        },
+        {
+          "type": "SYMBOL",
           "name": "boolean_literal"
         },
         {
@@ -651,6 +655,10 @@
     "number_literal": {
       "type": "PATTERN",
       "value": "[0-9]+"
+    },
+    "real_literal": {
+      "type": "PATTERN",
+      "value": "[0-9]+\\.[0-9]+"
     },
     "string_literal": {
       "type": "PATTERN",

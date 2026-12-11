@@ -27,6 +27,7 @@ use crate::{
     common::TextLocation,
     environment::scope::Scopes,
     mel::{
+        ast::RealLiteral,
         error::{AnalysisAssertions, AnalysisError, AnalysisLocatableError, AnalysisPreconditions},
         types::{ArgumentTypeList, ParamsTypeCheckerError, ParamsTypeCheckerGenerator},
     },
@@ -53,6 +54,7 @@ use crate::mel::{
 #[derive(Debug, Clone)]
 pub enum CompiledConstant {
     Integer(i64),
+    Real(f64),
     String(String),
     Boolean(bool),
     IPAddress(IpAddr),
@@ -363,10 +365,19 @@ impl AstVisitor<MelAnalysisContext, (), AnalysisLocatableError> for MelTypeCheck
             BinaryInfixOperator::Comparison(Re) => (vec![Type::Regex, Type::String], Type::Boolean),
             BinaryInfixOperator::Comparison(IP) => (vec![Type::IPAddress], Type::Boolean),
             BinaryInfixOperator::Comparison(_) => (
-                vec![Type::Boolean, Type::String, Type::Integer],
+                vec![Type::Boolean, Type::String, Type::Integer, Type::Real],
                 Type::Boolean,
             ),
-            BinaryInfixOperator::Math(_) => (vec![Type::Integer], Type::Integer),
+            BinaryInfixOperator::Math(_) => {
+                // If the left operand is real, then that takes priority.
+                if left_type == Type::Real {
+                    (vec![Type::Real], Type::Real)
+                } else {
+                    // Anything else should be an integer -- even if that means an error is discovered later.
+                    // TODO: Determine how to give a better error message here.
+                    (vec![Type::Integer], Type::Integer)
+                }
+            }
             BinaryInfixOperator::Concat(_) => (vec![Type::String], Type::String),
             BinaryInfixOperator::MemberAccess(e) => {
                 return Err(AnalysisLocatableError {
@@ -379,7 +390,6 @@ impl AstVisitor<MelAnalysisContext, (), AnalysisLocatableError> for MelTypeCheck
                 });
             }
         };
-
         if !valid_types.contains(&left_type) {
             return Err(AnalysisLocatableError {
                 error: InvalidType(valid_types, left_type).into(),
@@ -459,6 +469,14 @@ impl AstVisitor<MelAnalysisContext, (), AnalysisLocatableError> for MelTypeCheck
                 location.clone(),
                 Analyzed {
                     tipe: Type::Integer,
+                    constant: None,
+                },
+            ))),
+            (n @ ast::Literal::Real(_), location, _) => Ok(context.update_expr(Expr::Literal(
+                n.clone(),
+                location.clone(),
+                Analyzed {
+                    tipe: Type::Real,
                     constant: None,
                 },
             ))),
@@ -627,7 +645,7 @@ impl AstVisitor<MelAnalysisContext, (), AnalysisLocatableError> for MelTypeCheck
 mod type_check_tests {
     use crate::common::TextLocation;
     use crate::mel::MEL_USER_SET_VARIABLE_STRUCT_NAME;
-    use crate::mel::types::Type::IPAddress;
+    use crate::mel::types::Type::{IPAddress, Real};
     use crate::mel::types::{
         BuiltinFunctionType, IntegerBuiltin, RealBuiltin, SimpleParamTypeChecker, StringBuiltin,
         minimal_core_variable_types,
@@ -856,6 +874,62 @@ mod type_check_tests {
                     constant: _
                 }
             }
+        )
+    }
+
+    #[test]
+    fn test_type_check_binary_expr_mixed_precision() {
+        let expr = "5 + 3.0";
+
+        let compile_result = compile(expr);
+        let ast = compile_result.expect("Compilation error");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelTypeChecker {};
+        let context = MelAnalysisContext::default();
+        let result = driver
+            .visit(&ast, &visitor, context)
+            .expect_err("Could analyze expression with invalid types");
+
+        assert_eq!(
+            result.location,
+            TextLocation {
+                start: 4,
+                extent: 3
+            }
+        );
+        assert_matches!(
+            *result.error,
+                AnalysisError::InvalidType(x, types::Type::Real)
+            if x == vec![Integer]
+        )
+    }
+
+    #[test]
+    fn test_type_check_binary_expr_mixed_precision_flip() {
+        let expr = "5.0 + 8";
+
+        let compile_result = compile(expr);
+        let ast = compile_result.expect("Compilation error");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelTypeChecker {};
+        let context = MelAnalysisContext::default();
+        let result = driver
+            .visit(&ast, &visitor, context)
+            .expect_err("Could analyze expression with invalid types");
+
+        assert_eq!(
+            result.location,
+            TextLocation {
+                start: 6,
+                extent: 1
+            }
+        );
+        assert_matches!(
+            *result.error,
+                AnalysisError::InvalidType(x, types::Type::Integer)
+            if x == vec![Real]
         )
     }
 
@@ -1983,25 +2057,27 @@ impl ConstEvaluator {
                     ast::LogicOperator::Or => Ok(CompiledConstant::Boolean(*left || *right)),
                 }
             }
-            ast::BinaryInfixOperator::Math(math_operator) => {
-                let left = if let CompiledConstant::Integer(l) = left {
-                    l
-                } else {
-                    return Err(AnalysisError::Mismatch(Type::Integer, left_type).into());
-                };
-                let right = if let CompiledConstant::Integer(r) = right {
-                    r
-                } else {
-                    return Err(AnalysisError::Mismatch(Type::Integer, right_type).into());
-                };
-                match math_operator {
-                    ast::MathOperator::Plus => Ok(CompiledConstant::Integer(left + right)),
-                    ast::MathOperator::Minus => Ok(CompiledConstant::Integer(left - right)),
-                    ast::MathOperator::Multiply => Ok(CompiledConstant::Integer(left * right)),
-                    ast::MathOperator::Divide => Ok(CompiledConstant::Integer(left / right)),
-                    ast::MathOperator::Modulo => Ok(CompiledConstant::Integer(left % right)),
+            ast::BinaryInfixOperator::Math(math_operator) => match (left, right) {
+                (CompiledConstant::Integer(left), CompiledConstant::Integer(right)) => {
+                    match math_operator {
+                        ast::MathOperator::Plus => Ok(CompiledConstant::Integer(left + right)),
+                        ast::MathOperator::Minus => Ok(CompiledConstant::Integer(left - right)),
+                        ast::MathOperator::Multiply => Ok(CompiledConstant::Integer(left * right)),
+                        ast::MathOperator::Divide => Ok(CompiledConstant::Integer(left / right)),
+                        ast::MathOperator::Modulo => Ok(CompiledConstant::Integer(left % right)),
+                    }
                 }
-            }
+                (CompiledConstant::Real(left), CompiledConstant::Real(right)) => {
+                    match math_operator {
+                        ast::MathOperator::Plus => Ok(CompiledConstant::Real(left + right)),
+                        ast::MathOperator::Minus => Ok(CompiledConstant::Real(left - right)),
+                        ast::MathOperator::Multiply => Ok(CompiledConstant::Real(left * right)),
+                        ast::MathOperator::Divide => Ok(CompiledConstant::Real(left / right)),
+                        ast::MathOperator::Modulo => Ok(CompiledConstant::Real(left % right)),
+                    }
+                }
+                (_, _) => Err(AnalysisError::Mismatch(left_type, right_type).into()),
+            },
             ast::BinaryInfixOperator::Concat(_) => {
                 let left = if let CompiledConstant::String(l) = left {
                     l
@@ -2172,6 +2248,15 @@ impl AstVisitor<MelAnalysisContext, (), AnalysisLocatableError> for MelOptimizer
                     Analyzed {
                         tipe: Type::Integer,
                         constant: Some(CompiledConstant::Integer(*v as i64)),
+                    },
+                ))),
+            (n @ ast::Literal::Real(RealLiteral { literal: v }), location, _) => Ok(context
+                .update_expr(Expr::Literal(
+                    n.clone(),
+                    location.clone(),
+                    Analyzed {
+                        tipe: Type::Real,
+                        constant: Some(CompiledConstant::Real(*v)),
                     },
                 ))),
             (s @ ast::Literal::String(StringLiteral { literal: v }), location, _) => Ok(context

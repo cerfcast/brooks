@@ -20,13 +20,16 @@ use std::fmt::Debug;
 use crate::{
     common::TextLocation,
     environment::scope::Scopes,
-    mel::interpreter::{
-        error::{
-            InterpAssertion::{self, SuccessWithoutValue},
-            InterpError::{self, UnknownIdentifier},
-            InterpLocatableError,
+    mel::{
+        ast::RealLiteral,
+        interpreter::{
+            error::{
+                InterpAssertion::{self, SuccessWithoutValue},
+                InterpError::{self, UnknownIdentifier},
+                InterpLocatableError,
+            },
+            values::Value,
         },
-        values::Value,
     },
 };
 use crate::{
@@ -239,6 +242,33 @@ impl MelInterp {
                     } else {
                         return Err(InterpError::Assertion(
                             InterpAssertion::TypeMismatch(Type::Integer, right.into()).into(),
+                        )
+                        .into());
+                    };
+
+                    match cop {
+                        ComparisonOperator::Eq => Ok(Value::Boolean(left == right)),
+                        ComparisonOperator::Lt => Ok(Value::Boolean(left < right)),
+                        ComparisonOperator::Lte => Ok(Value::Boolean(left <= right)),
+                        ComparisonOperator::Gt => Ok(Value::Boolean(left > right)),
+                        ComparisonOperator::Gte => Ok(Value::Boolean(left >= right)),
+                        _ => todo!(),
+                    }
+                }
+                Type::Real => {
+                    let left = if let Value::Real(l) = left {
+                        l
+                    } else {
+                        return Err(InterpError::Assertion(
+                            InterpAssertion::TypeMismatch(Type::Real, left.into()).into(),
+                        )
+                        .into());
+                    };
+                    let right = if let Value::Real(r) = right {
+                        r
+                    } else {
+                        return Err(InterpError::Assertion(
+                            InterpAssertion::TypeMismatch(Type::Real, right.into()).into(),
                         )
                         .into());
                     };
@@ -636,6 +666,9 @@ impl AstVisitor<MelInterpContext, Analyzed, Box<InterpLocatableError>> for MelIn
             }
             (ast::Literal::Number(NumberLiteral { literal: l }), _, _) => {
                 Ok(context.update_val(Some(Value::Integer(*l as i64))))
+            }
+            (ast::Literal::Real(RealLiteral { literal: l }), _, _) => {
+                Ok(context.update_val(Some(Value::Real(*l))))
             }
             (ast::Literal::String(StringLiteral { literal: s }), _, _) => {
                 Ok(context.update_val(Some(Value::String(s.clone()))))

@@ -26,6 +26,7 @@ use crate::common::TextLocation;
 use crate::mel::ast::Expr::BinaryExpr;
 use crate::mel::ast::Expr::MemberAccess;
 use crate::mel::ast::Expr::TernaryExpr;
+use crate::mel::ast::Literal::Real;
 use crate::mel::ast::Literal::{Boolean, Number};
 use crate::mel::ast::LogicOperator::{And, Or};
 use crate::mel::ast::MathOperator::{Divide, Minus, Modulo, Multiply, Plus};
@@ -150,6 +151,12 @@ pub trait SyntaxVisitor<T>: Sized {
         driver: &SyntaxVisitorDriver,
     ) -> SyntaxVisitorResult<T>;
     fn visit_number_literal(
+        &self,
+        syntax: Node,
+        context: T,
+        driver: &SyntaxVisitorDriver,
+    ) -> SyntaxVisitorResult<T>;
+    fn visit_real_literal(
         &self,
         syntax: Node,
         context: T,
@@ -653,6 +660,32 @@ impl SyntaxVisitor<MELCompilerContext> for MELCompiler {
             location: syntax.into(),
         })
     }
+
+    fn visit_real_literal(
+        &self,
+        syntax: Node,
+        _context: MELCompilerContext,
+        _driver: &SyntaxVisitorDriver,
+    ) -> SyntaxVisitorResult<MELCompilerContext> {
+        let literal =
+            syntax
+                .utf8_text(self.source.as_bytes())
+                .map_err(|_| CompilerLocatableError {
+                    error: CompilerError::InvalidRange,
+                    location: syntax.into(),
+                })?;
+        let number: f64 = literal.parse::<f64>().map_err(|e| CompilerLocatableError {
+            error: CompilerError::BadLiteral(e.to_string()),
+            location: syntax.into(),
+        })?;
+
+        Ok(MELCompilerContext::Expr(Expr::Literal(
+            Real(ast::RealLiteral { literal: number }),
+            syntax.into(),
+            (),
+        )))
+    }
+
     fn visit_number_literal(
         &self,
         syntax: Node,
@@ -1022,6 +1055,12 @@ impl SyntaxVisitorDriver {
             hm.insert(
                 name.clone(),
                 U::visit_literal as fn(&U, Node, _, &Self) -> SyntaxVisitorResult<T>,
+            );
+        });
+        ast::RealLiteral::name().iter().for_each(|name| {
+            hm.insert(
+                name.clone(),
+                U::visit_real_literal as fn(&U, Node, _, &Self) -> SyntaxVisitorResult<T>,
             );
         });
         ast::BooleanLiteral::name().iter().for_each(|name| {

@@ -21,7 +21,9 @@ use crate::common::TextLocation;
 use crate::environment::scope::Scopes;
 use crate::logging::{LogLevel, LogMsg, LogMsgs};
 
-use crate::mel::ast::{ComparisonOperator, LogicOperator, MathOperator, StringConcatOperator};
+use crate::mel::ast::{
+    ComparisonOperator, LogicOperator, MathOperator, RealLiteral, StringConcatOperator,
+};
 use crate::mel::{
     analysis::Analyzed,
     ast::{
@@ -399,6 +401,10 @@ impl AstVisitor<MelCodegenContext, Analyzed, MelCodegenLocatableError> for MelCo
             },
             (ast::Literal::Number(NumberLiteral { literal: l }), _, _) => LocatableString {
                 s: decl!(Type::Integer, ssa, l.to_string()),
+                l: ast.1.clone(),
+            },
+            (ast::Literal::Real(RealLiteral { literal: l }), _, _) => LocatableString {
+                s: decl!(Type::Real, ssa, l.to_string()),
                 l: ast.1.clone(),
             },
             (ast::Literal::String(StringLiteral { literal: s }), _, _) => LocatableString {

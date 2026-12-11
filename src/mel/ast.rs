@@ -181,6 +181,7 @@ impl<A: Debug + Clone> Expr<A> {
 pub enum Literal {
     Boolean(BooleanLiteral),
     Number(NumberLiteral),
+    Real(RealLiteral),
     String(StringLiteral),
     Regex(RegexLiteral),
     IPAddress(IPAddressLiteral),
@@ -191,6 +192,12 @@ pub enum Literal {
 pub enum BooleanLiteral {
     True,
     False,
+}
+
+#[derive(Debug, Clone)]
+#[grammar_name(real_literal)]
+pub struct RealLiteral {
+    pub literal: f64,
 }
 
 #[derive(Debug, Clone)]

@@ -112,6 +112,7 @@ impl Display for ast::Literal {
         match self {
             ast::Literal::Boolean(bl) => write!(f, "{bl}"),
             ast::Literal::Number(nl) => write!(f, "{nl}"),
+            ast::Literal::Real(rl) => write!(f, "{rl}"),
             ast::Literal::String(sl) => write!(f, "{sl}"),
             ast::Literal::Regex(rl) => write!(f, "{rl}"),
             ast::Literal::IPAddress(ip) => write!(f, "{ip}"),
@@ -129,6 +130,12 @@ impl Display for ast::BooleanLiteral {
 }
 
 impl Display for ast::NumberLiteral {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.literal)
+    }
+}
+
+impl Display for ast::RealLiteral {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.literal)
     }
@@ -156,6 +163,7 @@ impl Display for analysis::CompiledConstant {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             analysis::CompiledConstant::Integer(i) => write!(f, "{i}"),
+            analysis::CompiledConstant::Real(r) => write!(f, "{r}"),
             analysis::CompiledConstant::String(s) => write!(f, "{s}"),
             analysis::CompiledConstant::Boolean(b) => write!(f, "{b}"),
             analysis::CompiledConstant::IPAddress(ip) => write!(f, "{ip}"),

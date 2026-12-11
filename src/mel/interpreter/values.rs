@@ -169,6 +169,7 @@ impl From<&CompiledConstant> for Value {
     fn from(value: &CompiledConstant) -> Self {
         match value {
             CompiledConstant::Integer(i) => Value::Integer(*i),
+            CompiledConstant::Real(r) => Value::Real(*r),
             CompiledConstant::String(s) => Value::String(s.clone()),
             CompiledConstant::Boolean(b) => Value::Boolean(*b),
             CompiledConstant::IPAddress(ip) => Value::IPAddress(*ip),

@@ -158,13 +158,7 @@ IP v4 Literal (Invalid)
   (member_access)
   (expr
    (literal
-    (number_literal)
-   )
-  )
-  (member_access)
-  (expr
-   (literal
-    (number_literal)
+    (real_literal)
    )
   )
   (member_access)
@@ -185,9 +179,7 @@ a.8.8.8
  (ERROR
   (identifier)
   (member_access)
-  (number_literal)
-  (member_access)
-  (number_literal)
+  (real_literal)
   (member_access)
  )
  (expr
