@@ -18,7 +18,7 @@
 #[cfg(test)]
 mod interpreter_tests {
     use crate::mel::error::AnalysisError;
-    use crate::mel::types::Type::{Boolean, Integer};
+    use crate::mel::types::Type::{Boolean, Integer, Real};
     use crate::{
         environment::scope::Scopes,
         mel::{
@@ -26,7 +26,7 @@ mod interpreter_tests {
             ast::AstVisitorDriver,
             compiler::compile,
             interpreter::{
-                error::{BuiltinInterpError, InterpAssertion, InterpError},
+                error::{InterpAssertion, InterpError},
                 interpret::{MelInterp, MelInterpContext},
                 values::{
                     StructValue,
@@ -34,230 +34,738 @@ mod interpreter_tests {
                 },
             },
             types::{
-                self, Add_Query_MultiBuiltin, Add_QueryBuiltin, BooleanBuiltin,
-                BuiltinFunctionType, Keep_Query_MultiBuiltin, LowerBuiltin, Match_ReplaceBuiltin,
-                MatchBuiltin, Path_ElementBuiltin, Path_ElementsBuiltin, Remove_Query_MultiBuiltin,
+                self,
+                Type::{self},
+            },
+        },
+    };
+    use std::{assert_matches, collections::HashMap};
+    macro_rules! mel_evaluation_erroring_test {
+        ($interp:literal, $error:pat) => {{
+            let expr = $interp;
+
+            let compile_result = compile(expr);
+            let ast = compile_result.expect("Compilation error");
+
+            let driver = AstVisitorDriver {};
+            let visitor = MelTypeChecker {};
+            let context = MelAnalysisContext::default();
+            let result = driver
+                .visit(&ast, &visitor, context)
+                .expect_err("Could analyze MEL expression with invalid types to binary operator");
+
+            assert_matches!(*result.error, $error);
+        }};
+    }
+
+    macro_rules! mel_evaluation_test {
+        ($interp:literal, $output:pat) => {{
+            let expr = $interp;
+
+            let compile_result = compile(expr);
+            let ast = compile_result.expect("Compilation error");
+
+            let driver = AstVisitorDriver {};
+            let visitor = MelTypeChecker {};
+            let context = MelAnalysisContext::default();
+            let result = driver
+                .visit(&ast, &visitor, context)
+                .expect("Could not analyze");
+
+            let driver = AstVisitorDriver {};
+            let visitor = MelOptimizer {};
+            let result = driver
+                .visit(&ast, &visitor, result)
+                .expect("Could not analyze");
+
+            let expr = result.expr.expect("Could not get analysed expression");
+
+            let driver = AstVisitorDriver {};
+            let visitor = MelInterp {};
+            let context = MelInterpContext::default();
+            let result = driver
+                .visit(&expr, &visitor, context)
+                .expect("Could not interpret");
+
+            assert_matches!(result.val, Some($output));
+        }};
+    }
+
+    #[test]
+    fn test_mel_evaluation() {
+        mel_evaluation_test!("5 < 5", Value::Boolean(false));
+        mel_evaluation_test!("5 == 5", Value::Boolean(true));
+        mel_evaluation_test!("5 + 5", Value::Integer(10));
+        mel_evaluation_test!("5.0 < 10.0", Value::Boolean(true));
+        mel_evaluation_test!("5.0 + 5.0", Value::Real(10.0));
+        mel_evaluation_test!("5.0 - 5.0", Value::Real(0.0));
+        mel_evaluation_test!("\"testing\" ~= /tes.*ng/", Value::Boolean(true));
+        mel_evaluation_test!("\"testing\" ~= /ts.*ng/", Value::Boolean(false));
+        mel_evaluation_test!("true ? 5 : 4", Value::Integer(5));
+    }
+
+    #[test]
+    fn test_mel_evaluation_error() {
+        mel_evaluation_erroring_test!("5 < false", AnalysisError::Mismatch(Integer, Boolean));
+        mel_evaluation_erroring_test!("5.0 < false", AnalysisError::Mismatch(Real, Boolean));
+    }
+
+    #[test]
+    fn test_interp_identifier() {
+        let expr = "a";
+
+        let compile_result = compile(expr);
+        let ast = compile_result.expect("Compilation error");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelTypeChecker {};
+        let mut context = MelAnalysisContext::default();
+
+        context = context.update_scopes(&context.scopes.insert("a", Type::String));
+
+        let result = driver
+            .visit(&ast, &visitor, context)
+            .expect("Could not analyze");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelOptimizer {};
+        let result = driver
+            .visit(&ast, &visitor, result)
+            .expect("Could not analyze");
+
+        let expr = result.expr.expect("Could not get analysed expression");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelInterp {};
+        let context = MelInterpContext::default();
+
+        let tv_scopes = Scopes::<Value>::default();
+        let tv_scopes = tv_scopes.insert("a", Value::String("Hello".to_string()));
+        let context = context.update_scopes(&tv_scopes);
+
+        let result = driver
+            .visit(&expr, &visitor, context)
+            .expect("Could not interpret");
+
+        assert_matches!(
+            result.val,
+            Some(
+                Value::String(s),
+            ) if s == "Hello"
+        );
+    }
+
+    #[test]
+    fn test_interp_member_access() {
+        let code = "req.incoming";
+
+        let compile_result = compile(code);
+        let ast = compile_result.expect("Compilation error");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelTypeChecker {};
+        let mut context = MelAnalysisContext::default();
+
+        let mut reqs = types::Struct::new("req");
+
+        reqs.insert_field("incoming", Type::String);
+        context = context.update_scopes(&context.scopes.insert("req", Type::Struct(reqs.clone())));
+
+        let result = driver
+            .visit(&ast, &visitor, context)
+            .expect("Could not analyze");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelOptimizer {};
+        let result = driver
+            .visit(&ast, &visitor, result)
+            .expect("Could not analyze");
+
+        let expr = result.expr.expect("Could not get analysed expression");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelInterp {};
+        let context = MelInterpContext::default();
+
+        let mut reqsv = StructValue {
+            fields: HashMap::new(),
+            tpe: reqs.clone(),
+        };
+
+        reqsv
+            .fields
+            .insert("incoming".to_string(), Value::String("X-".to_string()));
+
+        let tv_scopes = Scopes::<Value>::default();
+
+        let tv_scopes = tv_scopes.insert("req", Struct(reqsv));
+        let context = context.update_scopes(&tv_scopes);
+
+        let result = driver
+            .visit(&expr, &visitor, context)
+            .expect("Could not interpret");
+
+        assert_matches!(
+            result.val,
+            Some(
+                Value::String(s),
+            ) if s == "X-"
+        );
+    }
+
+    #[test]
+    fn test_interp_member_access2() {
+        let code = "req.incoming";
+
+        let compile_result = compile(code);
+        let ast = compile_result.expect("Compilation error");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelTypeChecker {};
+        let mut context = MelAnalysisContext::default();
+
+        let mut reqs = types::Struct::new("req");
+        reqs.insert_field("incoming", Type::Boolean);
+        context = context.update_scopes(&context.scopes.insert("req", Type::Struct(reqs.clone())));
+
+        let result = driver
+            .visit(&ast, &visitor, context)
+            .expect("Could not analyze");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelOptimizer {};
+        let result = driver
+            .visit(&ast, &visitor, result)
+            .expect("Could not analyze");
+
+        let expr = result.expr.expect("Could not get analysed expression");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelInterp {};
+        let context = MelInterpContext::default();
+        let tv_scopes = Scopes::<Value>::default();
+
+        let mut reqsv = StructValue {
+            fields: HashMap::new(),
+            tpe: reqs.clone(),
+        };
+
+        reqsv
+            .fields
+            .insert("incoming".to_string(), Value::String("X-".to_string()));
+        let tv_scopes = tv_scopes.insert("req", Struct(reqsv));
+        let context = context.update_scopes(&tv_scopes);
+
+        let result = driver
+            .visit(&expr, &visitor, context)
+            .expect_err("Could interpret");
+
+        match *result.error {
+            InterpError::Assertion(e) => assert_matches!(
+                *e,
+                InterpAssertion::TypeMismatch(Type::Boolean, Type::String)
+            ),
+            _ => panic!("Expected to find an assertion error, but did not"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod interpreter_logger_tests {
+    use crate::{
+        environment::scope::Scopes,
+        logging::{LogLevel::Trace, LogMsgFormatter, LogMsgs},
+        mel::{
+            analysis::{MelAnalysisContext, MelOptimizer, MelTypeChecker},
+            ast::AstVisitorDriver,
+            compiler::compile,
+            interpreter::{
+                interpret::{MelInterp, MelInterpContext},
+                values::{
+                    StructValue,
+                    Value::{self, Struct},
+                },
+            },
+            types::{self, Type},
+        },
+    };
+    use std::collections::HashMap;
+
+    #[test]
+    fn test_trace_logging_binary_expression() {
+        let code = "5 + 4";
+
+        let compile_result = compile(code);
+        let ast = compile_result.expect("Compilation error");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelTypeChecker {};
+        let context = MelAnalysisContext::default();
+
+        let result = driver
+            .visit(&ast, &visitor, context)
+            .expect("Could not analyze");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelOptimizer {};
+        let result = driver
+            .visit(&ast, &visitor, result)
+            .expect("Could not analyze");
+
+        let expr = result.expr.expect("Could not get analysed expression");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelInterp {};
+        let context = MelInterpContext::default();
+
+        let mut log = LogMsgs::default();
+        log = log.update_level(Trace);
+
+        let context = context.update_log(log);
+        let result = driver
+            .visit(&expr, &visitor, context)
+            .expect("Could not interpret");
+
+        assert_eq!(result.log.count(), 2);
+        assert_eq!(
+            result.log.msgs(&LogMsgFormatter {
+                newline: true,
+                show_level: false
+            }),
+            "0 to 5: Evaluating binary expression\n0 to 5: Using constant"
+        );
+    }
+
+    #[test]
+    fn test_trace_logging() {
+        let code = "req.incoming";
+
+        let compile_result = compile(code);
+        let ast = compile_result.expect("Compilation error");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelTypeChecker {};
+        let mut context = MelAnalysisContext::default();
+
+        let mut reqs = types::Struct::new("req");
+
+        reqs.insert_field("incoming", Type::Boolean);
+        context = context.update_scopes(&context.scopes.insert("req", Type::Struct(reqs.clone())));
+
+        let result = driver
+            .visit(&ast, &visitor, context)
+            .expect("Could not analyze");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelOptimizer {};
+        let result = driver
+            .visit(&ast, &visitor, result)
+            .expect("Could not analyze");
+
+        let expr = result.expr.expect("Could not get analysed expression");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelInterp {};
+        let context = MelInterpContext::default();
+
+        let mut log = LogMsgs::default();
+        log = log.update_level(Trace);
+
+        let context = context.update_log(log);
+
+        let tv_scopes = Scopes::<Value>::default();
+
+        let mut reqsv = StructValue {
+            fields: HashMap::new(),
+            tpe: reqs.clone(),
+        };
+
+        reqsv
+            .fields
+            .insert("incoming".to_string(), Value::Boolean(true));
+
+        let tv_scopes = tv_scopes.insert("req", Struct(reqsv));
+        let context = context.update_scopes(&tv_scopes);
+
+        let result = driver
+            .visit(&expr, &visitor, context)
+            .expect("Could interpret");
+
+        assert_eq!(result.log.count(), 2);
+        assert_eq!(
+            result.log.msgs(&LogMsgFormatter {
+                newline: true,
+                show_level: false
+            }),
+            "0 to 12: Evaluating member access expression\n0 to 3: Evaluating identifier expression"
+        );
+    }
+}
+
+#[cfg(test)]
+mod interpreter_value_tests {
+
+    use std::assert_matches;
+
+    use crate::mel::{
+        interpreter::{
+            error::InterpError,
+            values::{StructValue, Value},
+        },
+        types::{Struct, Type},
+    };
+
+    #[test]
+    fn test_typed_struct_field() {
+        let mut st = Struct::new("st");
+
+        st.insert_field("field1", Type::Integer);
+
+        let mut sv = StructValue::new(st);
+
+        assert_matches!(sv.insert_field("field1", Value::Integer(5),), Ok(_),)
+    }
+
+    #[test]
+    fn test_mistyped_struct_field() {
+        let mut st = Struct::new("st");
+
+        st.insert_field("field1", Type::Integer);
+
+        let mut sv = StructValue::new(st);
+
+        let result = sv
+            .insert_field("field1", Value::Boolean(false))
+            .expect_err("Could insert mistyped value into field");
+
+        assert_matches!(
+            *result,
+            InterpError::MistypedField(_, Type::Integer, Type::Boolean)
+        )
+    }
+}
+
+/// Test semantics and "checking" implementation of builtin conversion functions directly.
+///
+/// See the `type_check_tests` and `interpreter_tests` modules for similar tests in the context of analyzing a MEL expression.
+#[cfg(test)]
+mod builtin_conversion_function_interpreter_tests {
+    use std::assert_matches;
+
+    use crate::mel::{
+        interpreter::{
+            builtins::BuiltinFunctionInterpreter,
+            error::BuiltinInterpError,
+            values::Value::{self, ArgumentList},
+        },
+        types::{BooleanBuiltin, IntegerBuiltin, RealBuiltin, StringBuiltin, UnsignedBuiltin},
+    };
+
+    macro_rules! builtin_conversion_function_extended_test {
+        ($interp:expr, $input:expr, $output:pat) => {
+            let interpreter = $interp;
+            let arg_values = ArgumentList(vec![$input]);
+            assert_matches!(interpreter.interpw(arg_values), Ok($output));
+        };
+    }
+
+    macro_rules! builtin_conversion_function_simple_test {
+        ($interp:expr, $input_type:tt, $input:expr, $output_type:tt, $output:pat $(, $condition:expr)?) => {
+            let interpreter = $interp;
+            let arg_values = ArgumentList(vec![Value::$input_type($input),
+            ]);
+
+            assert_matches!(
+                interpreter.interpw(arg_values),
+                Ok(Value::$output_type($output),
+                ) $(if $condition)?
+            );
+        };
+    }
+
+    #[test]
+    fn test_interpret_builtin_function_boolean() {
+        let bb = BooleanBuiltin {};
+
+        let arg_values = ArgumentList(vec![
+            Value::String("5".to_string()),
+            Value::String("5".to_string()),
+        ]);
+
+        assert_matches!(
+            *bb.interpw(arg_values)
+                .expect_err("Could interpret call to builtin function with wrong argument count"),
+            BuiltinInterpError::ArgumentMiscount(1, 2)
+        );
+
+        builtin_conversion_function_simple_test!(
+            BooleanBuiltin {},
+            String,
+            "".to_string(),
+            Boolean,
+            false
+        );
+
+        builtin_conversion_function_simple_test!(
+            BooleanBuiltin {},
+            String,
+            "has something".to_string(),
+            Boolean,
+            true
+        );
+
+        builtin_conversion_function_simple_test!(BooleanBuiltin {}, Integer, 0, Boolean, false);
+        builtin_conversion_function_simple_test!(BooleanBuiltin {}, Integer, 5, Boolean, true);
+        builtin_conversion_function_simple_test!(BooleanBuiltin {}, Real, 0.0, Boolean, false);
+        builtin_conversion_function_simple_test!(BooleanBuiltin {}, Real, 5.5, Boolean, true);
+        builtin_conversion_function_simple_test!(BooleanBuiltin {}, Boolean, false, Boolean, false);
+        builtin_conversion_function_simple_test!(BooleanBuiltin {}, Boolean, true, Boolean, true);
+    }
+
+    #[test]
+    fn test_interpret_builtin_function_integer() {
+        let ib = IntegerBuiltin {};
+
+        let arg_values = ArgumentList(vec![
+            Value::String("5".to_string()),
+            Value::String("5".to_string()),
+        ]);
+
+        assert_matches!(
+            *ib.interpw(arg_values)
+                .expect_err("Could interpret call to builtin function with wrong argument count"),
+            BuiltinInterpError::ArgumentMiscount(1, 2)
+        );
+
+        builtin_conversion_function_simple_test!(
+            IntegerBuiltin {},
+            String,
+            "5".to_string(),
+            Integer,
+            5
+        );
+
+        builtin_conversion_function_simple_test!(
+            IntegerBuiltin {},
+            String,
+            "-505".to_string(),
+            Integer,
+            -505
+        );
+
+        builtin_conversion_function_extended_test!(
+            IntegerBuiltin {},
+            Value::String("abc".to_string()),
+            Value::Nil
+        );
+
+        builtin_conversion_function_simple_test!(IntegerBuiltin {}, Real, 5.5, Integer, 5);
+        builtin_conversion_function_simple_test!(IntegerBuiltin {}, Real, -5.5, Integer, -5);
+        builtin_conversion_function_simple_test!(IntegerBuiltin {}, Integer, 1, Integer, 1);
+        builtin_conversion_function_simple_test!(IntegerBuiltin {}, Boolean, false, Integer, 0);
+        builtin_conversion_function_simple_test!(IntegerBuiltin {}, Boolean, true, Integer, 1);
+    }
+
+    #[test]
+    fn test_interpret_builtin_function_string() {
+        let ib = StringBuiltin {};
+
+        let arg_values = ArgumentList(vec![
+            Value::String("5".to_string()),
+            Value::String("5".to_string()),
+        ]);
+
+        assert_matches!(
+            *ib.interpw(arg_values)
+                .expect_err("Could interpret call to builtin function with wrong argument count"),
+            BuiltinInterpError::ArgumentMiscount(1, 2)
+        );
+
+        builtin_conversion_function_simple_test!(
+            StringBuiltin {},
+            String,
+            "5".to_string(),
+            String,
+            s,
+            s == "5"
+        );
+
+        builtin_conversion_function_simple_test!(
+            StringBuiltin {},
+            String,
+            "asdf".to_string(),
+            String,
+            s,
+            s == "asdf"
+        );
+
+        builtin_conversion_function_simple_test!(
+            StringBuiltin {},
+            Real,
+            5.5,
+            String,
+            s,
+            s == "5.5"
+        );
+        builtin_conversion_function_simple_test!(
+            StringBuiltin {},
+            Real,
+            -5.5,
+            String,
+            s,
+            s == "-5.5"
+        );
+        builtin_conversion_function_simple_test!(StringBuiltin {}, Integer, 1, String, s, s == "1");
+        builtin_conversion_function_simple_test!(
+            StringBuiltin {},
+            Boolean,
+            false,
+            String,
+            s,
+            s == "false"
+        );
+        builtin_conversion_function_simple_test!(
+            StringBuiltin {},
+            Boolean,
+            true,
+            String,
+            s,
+            s == "true"
+        );
+    }
+
+    #[test]
+    fn test_interpret_builtin_function_unsigned() {
+        let ib = UnsignedBuiltin {};
+
+        let arg_values = ArgumentList(vec![
+            Value::String("5".to_string()),
+            Value::String("5".to_string()),
+        ]);
+
+        assert_matches!(
+            *ib.interpw(arg_values)
+                .expect_err("Could interpret call to builtin function with wrong argument count"),
+            BuiltinInterpError::ArgumentMiscount(1, 2)
+        );
+
+        builtin_conversion_function_simple_test!(
+            UnsignedBuiltin {},
+            String,
+            "5".to_string(),
+            Unsigned,
+            5
+        );
+
+        builtin_conversion_function_simple_test!(
+            UnsignedBuiltin {},
+            String,
+            "0xff".to_string(),
+            Unsigned,
+            255
+        );
+
+        builtin_conversion_function_extended_test!(
+            UnsignedBuiltin {},
+            Value::String("x05".to_string()),
+            Value::Nil
+        );
+
+        builtin_conversion_function_extended_test!(
+            UnsignedBuiltin {},
+            Value::String("-505".to_string()),
+            Value::Nil
+        );
+
+        builtin_conversion_function_extended_test!(
+            UnsignedBuiltin {},
+            Value::String("abc".to_string()),
+            Value::Nil
+        );
+
+        builtin_conversion_function_simple_test!(UnsignedBuiltin {}, Real, 5.5, Unsigned, 5);
+        builtin_conversion_function_simple_test!(UnsignedBuiltin {}, Real, -5.5, Unsigned, 0);
+        builtin_conversion_function_simple_test!(UnsignedBuiltin {}, Integer, 1, Unsigned, 1);
+        builtin_conversion_function_simple_test!(UnsignedBuiltin {}, Integer, -1, Unsigned, 0);
+        builtin_conversion_function_simple_test!(UnsignedBuiltin {}, Boolean, false, Unsigned, 0);
+        builtin_conversion_function_simple_test!(UnsignedBuiltin {}, Boolean, true, Unsigned, 1);
+    }
+
+    #[test]
+    fn test_interpret_builtin_function_real() {
+        let ib = RealBuiltin {};
+
+        let arg_values = ArgumentList(vec![
+            Value::String("5".to_string()),
+            Value::String("5".to_string()),
+        ]);
+
+        assert_matches!(
+            *ib.interpw(arg_values)
+                .expect_err("Could interpret call to builtin function with wrong argument count"),
+            BuiltinInterpError::ArgumentMiscount(1, 2)
+        );
+
+        builtin_conversion_function_simple_test!(
+            RealBuiltin {},
+            String,
+            "5.5".to_string(),
+            Real,
+            5.5
+        );
+
+        builtin_conversion_function_simple_test!(
+            RealBuiltin {},
+            String,
+            "-505.5".to_string(),
+            Real,
+            -505.5
+        );
+
+        builtin_conversion_function_extended_test!(
+            RealBuiltin {},
+            Value::String("abc".to_string()),
+            Value::Nil
+        );
+
+        builtin_conversion_function_simple_test!(RealBuiltin {}, Real, 5.5, Real, 5.5);
+        builtin_conversion_function_simple_test!(RealBuiltin {}, Real, -5.5, Real, -5.5);
+        builtin_conversion_function_simple_test!(RealBuiltin {}, Integer, 1, Real, 1.0);
+        builtin_conversion_function_simple_test!(RealBuiltin {}, Integer, -21, Real, -21.0);
+        builtin_conversion_function_simple_test!(RealBuiltin {}, Boolean, false, Real, 0.0);
+        builtin_conversion_function_simple_test!(RealBuiltin {}, Boolean, true, Real, 1.0);
+    }
+}
+
+/// Test semantics and "checking" implementation of builtin functions directly.
+///
+/// See `type_check_tests` for similar tests in the context of analyzing a MEL expression.
+#[cfg(test)]
+mod builtin_function_interpreter_tests {
+    use std::{assert_matches, sync::Arc};
+
+    use crate::{
+        environment::scope::Scopes,
+        mel::{
+            analysis::{MelAnalysisContext, MelOptimizer, MelTypeChecker},
+            ast::AstVisitorDriver,
+            compiler::compile,
+            interpreter::{
+                builtins::BuiltinFunctionInterpreter,
+                error::{BuiltinInterpError, InterpError},
+                interpret::{MelInterp, MelInterpContext},
+                values::Value::{self, ArgumentList},
+            },
+            types::{
+                Add_Query_MultiBuiltin, Add_QueryBuiltin, BuiltinFunctionType,
+                Keep_Query_MultiBuiltin, LowerBuiltin, Match_ReplaceBuiltin, MatchBuiltin,
+                Path_ElementBuiltin, Path_ElementsBuiltin, Remove_Query_MultiBuiltin,
                 Remove_QueryBuiltin,
                 Type::{self, Function},
                 UpperBuiltin,
             },
         },
     };
-    use std::{assert_matches, collections::HashMap, sync::Arc};
-
-    #[test]
-    fn test_interp_binary_comparison_expr() {
-        let expr = "5 < 5";
-
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let context = MelAnalysisContext::default();
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get analysed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-        let result = driver
-            .visit(&expr, &visitor, context)
-            .expect("Could not interpret");
-
-        assert_matches!(result.val, Some(Value::Boolean(false)));
-    }
-
-    #[test]
-    fn test_interp_binary_comparison_bad_type() {
-        let expr = "5 < false";
-
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let context = MelAnalysisContext::default();
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect_err("Could analyze MEL expression with invalid types to binary operator");
-
-        assert_matches!(*result.error, AnalysisError::Mismatch(Integer, Boolean));
-    }
-
-    #[test]
-    fn test_interp_binary_regex_expr() {
-        let expr = "\"testing\" ~= /tes.*ng/";
-
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let context = MelAnalysisContext::default();
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get analysed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-        let result = driver
-            .visit(&expr, &visitor, context)
-            .expect("Could not interpret");
-
-        assert_matches!(result.val, Some(Value::Boolean(true)));
-    }
-
-    #[test]
-    fn test_interp_binary_regex_expr_not_found() {
-        let expr = "\"testing\" ~= /ts.*ng/";
-
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let context = MelAnalysisContext::default();
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get analysed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-        let result = driver
-            .visit(&expr, &visitor, context)
-            .expect("Could not interpret");
-
-        assert_matches!(result.val, Some(Value::Boolean(false)));
-    }
-
-    #[test]
-    fn test_interp_function_call_boolean() {
-        let expr = "boolean(1)";
-
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-
-        let b = BooleanBuiltin {};
-
-        let context = MelAnalysisContext::default();
-
-        let context = context.update_scopes(&context.scopes.insert(
-            &b.name(),
-            Function(
-                b.name(),
-                b.return_type_calculator(),
-                b.params_type_checker(),
-            ),
-        ));
-
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get the analyzed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-
-        let tv_scopes = Scopes::<Value>::default();
-
-        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
-        let context = context.update_scopes(&tv_scopes);
-
-        let result = driver
-            .visit(&expr, &visitor, context)
-            .expect("Could not interpret");
-
-        assert_matches!(result.val, Some(Value::Boolean(true)));
-    }
-
-    #[test]
-    fn test_interp_function_call_boolean2() {
-        let expr = "boolean(0)";
-
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-
-        let b = BooleanBuiltin {};
-
-        let mut context = MelAnalysisContext::default();
-
-        context = context.update_scopes(&context.scopes.insert(
-            &b.name(),
-            Function(
-                b.name(),
-                b.return_type_calculator(),
-                b.params_type_checker(),
-            ),
-        ));
-
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get the analyzed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-
-        let tv_scopes = Scopes::<Value>::default();
-        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
-        let context = context.update_scopes(&tv_scopes);
-
-        let result = driver
-            .visit(&expr, &visitor, context)
-            .expect("Could not interpret");
-
-        assert_matches!(result.val, Some(Value::Boolean(false)));
-    }
 
     #[test]
     fn test_interp_function_call_path_element() {
@@ -1779,681 +2287,6 @@ mod interpreter_tests {
             ) if s == "abcd"
         );
     }
-
-    #[test]
-    fn test_interp_ternary_expression() {
-        let expr = "true ? 5: 4";
-
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let context = MelAnalysisContext::default();
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get analysed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-        let result = driver
-            .visit(&expr, &visitor, context)
-            .expect("Could not interpret");
-
-        assert_matches!(result.val, Some(Value::Integer(5),));
-    }
-
-    #[test]
-    fn test_interp_identifier() {
-        let expr = "a";
-
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let mut context = MelAnalysisContext::default();
-
-        context = context.update_scopes(&context.scopes.insert("a", Type::String));
-
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get analysed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-
-        let tv_scopes = Scopes::<Value>::default();
-        let tv_scopes = tv_scopes.insert("a", Value::String("Hello".to_string()));
-        let context = context.update_scopes(&tv_scopes);
-
-        let result = driver
-            .visit(&expr, &visitor, context)
-            .expect("Could not interpret");
-
-        assert_matches!(
-            result.val,
-            Some(
-                Value::String(s),
-            ) if s == "Hello"
-        );
-    }
-
-    #[test]
-    fn test_interp_member_access() {
-        let code = "req.incoming";
-
-        let compile_result = compile(code);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let mut context = MelAnalysisContext::default();
-
-        let mut reqs = types::Struct::new("req");
-
-        reqs.insert_field("incoming", Type::String);
-        context = context.update_scopes(&context.scopes.insert("req", Type::Struct(reqs.clone())));
-
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get analysed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-
-        let mut reqsv = StructValue {
-            fields: HashMap::new(),
-            tpe: reqs.clone(),
-        };
-
-        reqsv
-            .fields
-            .insert("incoming".to_string(), Value::String("X-".to_string()));
-
-        let tv_scopes = Scopes::<Value>::default();
-
-        let tv_scopes = tv_scopes.insert("req", Struct(reqsv));
-        let context = context.update_scopes(&tv_scopes);
-
-        let result = driver
-            .visit(&expr, &visitor, context)
-            .expect("Could not interpret");
-
-        assert_matches!(
-            result.val,
-            Some(
-                Value::String(s),
-            ) if s == "X-"
-        );
-    }
-
-    #[test]
-    fn test_interp_member_access2() {
-        let code = "req.incoming";
-
-        let compile_result = compile(code);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let mut context = MelAnalysisContext::default();
-
-        let mut reqs = types::Struct::new("req");
-        reqs.insert_field("incoming", Type::Boolean);
-        context = context.update_scopes(&context.scopes.insert("req", Type::Struct(reqs.clone())));
-
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get analysed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-        let tv_scopes = Scopes::<Value>::default();
-
-        let mut reqsv = StructValue {
-            fields: HashMap::new(),
-            tpe: reqs.clone(),
-        };
-
-        reqsv
-            .fields
-            .insert("incoming".to_string(), Value::String("X-".to_string()));
-        let tv_scopes = tv_scopes.insert("req", Struct(reqsv));
-        let context = context.update_scopes(&tv_scopes);
-
-        let result = driver
-            .visit(&expr, &visitor, context)
-            .expect_err("Could interpret");
-
-        match *result.error {
-            InterpError::Assertion(e) => assert_matches!(
-                *e,
-                InterpAssertion::TypeMismatch(Type::Boolean, Type::String)
-            ),
-            _ => panic!("Expected to find an assertion error, but did not"),
-        }
-    }
-}
-
-#[cfg(test)]
-mod interpreter_logger_tests {
-    use crate::{
-        environment::scope::Scopes,
-        logging::{LogLevel::Trace, LogMsgFormatter, LogMsgs},
-        mel::{
-            analysis::{MelAnalysisContext, MelOptimizer, MelTypeChecker},
-            ast::AstVisitorDriver,
-            compiler::compile,
-            interpreter::{
-                interpret::{MelInterp, MelInterpContext},
-                values::{
-                    StructValue,
-                    Value::{self, Struct},
-                },
-            },
-            types::{self, Type},
-        },
-    };
-    use std::collections::HashMap;
-
-    #[test]
-    fn test_trace_logging_binary_expression() {
-        let code = "5 + 4";
-
-        let compile_result = compile(code);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let context = MelAnalysisContext::default();
-
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get analysed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-
-        let mut log = LogMsgs::default();
-        log = log.update_level(Trace);
-
-        let context = context.update_log(log);
-        let result = driver
-            .visit(&expr, &visitor, context)
-            .expect("Could not interpret");
-
-        assert_eq!(result.log.count(), 2);
-        assert_eq!(
-            result.log.msgs(&LogMsgFormatter {
-                newline: true,
-                show_level: false
-            }),
-            "0 to 5: Evaluating binary expression\n0 to 5: Using constant"
-        );
-    }
-
-    #[test]
-    fn test_trace_logging() {
-        let code = "req.incoming";
-
-        let compile_result = compile(code);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let mut context = MelAnalysisContext::default();
-
-        let mut reqs = types::Struct::new("req");
-
-        reqs.insert_field("incoming", Type::Boolean);
-        context = context.update_scopes(&context.scopes.insert("req", Type::Struct(reqs.clone())));
-
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get analysed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-
-        let mut log = LogMsgs::default();
-        log = log.update_level(Trace);
-
-        let context = context.update_log(log);
-
-        let tv_scopes = Scopes::<Value>::default();
-
-        let mut reqsv = StructValue {
-            fields: HashMap::new(),
-            tpe: reqs.clone(),
-        };
-
-        reqsv
-            .fields
-            .insert("incoming".to_string(), Value::Boolean(true));
-
-        let tv_scopes = tv_scopes.insert("req", Struct(reqsv));
-        let context = context.update_scopes(&tv_scopes);
-
-        let result = driver
-            .visit(&expr, &visitor, context)
-            .expect("Could interpret");
-
-        assert_eq!(result.log.count(), 2);
-        assert_eq!(
-            result.log.msgs(&LogMsgFormatter {
-                newline: true,
-                show_level: false
-            }),
-            "0 to 12: Evaluating member access expression\n0 to 3: Evaluating identifier expression"
-        );
-    }
-}
-
-#[cfg(test)]
-mod interpreter_value_tests {
-
-    use std::assert_matches;
-
-    use crate::mel::{
-        interpreter::{
-            error::InterpError,
-            values::{StructValue, Value},
-        },
-        types::{Struct, Type},
-    };
-
-    #[test]
-    fn test_typed_struct_field() {
-        let mut st = Struct::new("st");
-
-        st.insert_field("field1", Type::Integer);
-
-        let mut sv = StructValue::new(st);
-
-        assert_matches!(sv.insert_field("field1", Value::Integer(5),), Ok(_),)
-    }
-
-    #[test]
-    fn test_mistyped_struct_field() {
-        let mut st = Struct::new("st");
-
-        st.insert_field("field1", Type::Integer);
-
-        let mut sv = StructValue::new(st);
-
-        let result = sv
-            .insert_field("field1", Value::Boolean(false))
-            .expect_err("Could insert mistyped value into field");
-
-        assert_matches!(
-            *result,
-            InterpError::MistypedField(_, Type::Integer, Type::Boolean)
-        )
-    }
-}
-
-/// Test semantics and "checking" implementation of builtin conversion functions directly.
-///
-/// See the `type_check_tests` and `interpreter_tests` modules for similar tests in the context of analyzing a MEL expression.
-#[cfg(test)]
-mod builtin_conversion_function_interpreter_tests {
-    use std::assert_matches;
-
-    use crate::mel::{
-        interpreter::{
-            builtins::BuiltinFunctionInterpreter,
-            error::BuiltinInterpError,
-            values::Value::{self, ArgumentList},
-        },
-        types::{BooleanBuiltin, IntegerBuiltin, RealBuiltin, StringBuiltin, UnsignedBuiltin},
-    };
-
-    macro_rules! builtin_conversion_function_extended_test {
-        ($interp:expr, $input:expr, $output:pat) => {
-            let interpreter = $interp;
-            let arg_values = ArgumentList(vec![$input]);
-            assert_matches!(interpreter.interpw(arg_values), Ok($output));
-        };
-    }
-
-    macro_rules! builtin_conversion_function_simple_test {
-        ($interp:expr, $input_type:tt, $input:expr, $output_type:tt, $output:pat $(, $condition:expr)?) => {
-            let interpreter = $interp;
-            let arg_values = ArgumentList(vec![Value::$input_type($input),
-            ]);
-
-            assert_matches!(
-                interpreter.interpw(arg_values),
-                Ok(Value::$output_type($output),
-                ) $(if $condition)?
-            );
-        };
-    }
-
-    #[test]
-    fn test_interpret_builtin_function_boolean() {
-        let bb = BooleanBuiltin {};
-
-        let arg_values = ArgumentList(vec![
-            Value::String("5".to_string()),
-            Value::String("5".to_string()),
-        ]);
-
-        assert_matches!(
-            *bb.interpw(arg_values)
-                .expect_err("Could interpret call to builtin function with wrong argument count"),
-            BuiltinInterpError::ArgumentMiscount(1, 2)
-        );
-
-        builtin_conversion_function_simple_test!(
-            BooleanBuiltin {},
-            String,
-            "".to_string(),
-            Boolean,
-            false
-        );
-
-        builtin_conversion_function_simple_test!(
-            BooleanBuiltin {},
-            String,
-            "has something".to_string(),
-            Boolean,
-            true
-        );
-
-        builtin_conversion_function_simple_test!(BooleanBuiltin {}, Integer, 0, Boolean, false);
-        builtin_conversion_function_simple_test!(BooleanBuiltin {}, Integer, 5, Boolean, true);
-        builtin_conversion_function_simple_test!(BooleanBuiltin {}, Real, 0.0, Boolean, false);
-        builtin_conversion_function_simple_test!(BooleanBuiltin {}, Real, 5.5, Boolean, true);
-        builtin_conversion_function_simple_test!(BooleanBuiltin {}, Boolean, false, Boolean, false);
-        builtin_conversion_function_simple_test!(BooleanBuiltin {}, Boolean, true, Boolean, true);
-    }
-
-    #[test]
-    fn test_interpret_builtin_function_integer() {
-        let ib = IntegerBuiltin {};
-
-        let arg_values = ArgumentList(vec![
-            Value::String("5".to_string()),
-            Value::String("5".to_string()),
-        ]);
-
-        assert_matches!(
-            *ib.interpw(arg_values)
-                .expect_err("Could interpret call to builtin function with wrong argument count"),
-            BuiltinInterpError::ArgumentMiscount(1, 2)
-        );
-
-        builtin_conversion_function_simple_test!(
-            IntegerBuiltin {},
-            String,
-            "5".to_string(),
-            Integer,
-            5
-        );
-
-        builtin_conversion_function_simple_test!(
-            IntegerBuiltin {},
-            String,
-            "-505".to_string(),
-            Integer,
-            -505
-        );
-
-        builtin_conversion_function_extended_test!(
-            IntegerBuiltin {},
-            Value::String("abc".to_string()),
-            Value::Nil
-        );
-
-        builtin_conversion_function_simple_test!(IntegerBuiltin {}, Real, 5.5, Integer, 5);
-        builtin_conversion_function_simple_test!(IntegerBuiltin {}, Real, -5.5, Integer, -5);
-        builtin_conversion_function_simple_test!(IntegerBuiltin {}, Integer, 1, Integer, 1);
-        builtin_conversion_function_simple_test!(IntegerBuiltin {}, Boolean, false, Integer, 0);
-        builtin_conversion_function_simple_test!(IntegerBuiltin {}, Boolean, true, Integer, 1);
-    }
-
-    #[test]
-    fn test_interpret_builtin_function_string() {
-        let ib = StringBuiltin {};
-
-        let arg_values = ArgumentList(vec![
-            Value::String("5".to_string()),
-            Value::String("5".to_string()),
-        ]);
-
-        assert_matches!(
-            *ib.interpw(arg_values)
-                .expect_err("Could interpret call to builtin function with wrong argument count"),
-            BuiltinInterpError::ArgumentMiscount(1, 2)
-        );
-
-        builtin_conversion_function_simple_test!(
-            StringBuiltin {},
-            String,
-            "5".to_string(),
-            String,
-            s,
-            s == "5"
-        );
-
-        builtin_conversion_function_simple_test!(
-            StringBuiltin {},
-            String,
-            "asdf".to_string(),
-            String,
-            s,
-            s == "asdf"
-        );
-
-        builtin_conversion_function_simple_test!(
-            StringBuiltin {},
-            Real,
-            5.5,
-            String,
-            s,
-            s == "5.5"
-        );
-        builtin_conversion_function_simple_test!(
-            StringBuiltin {},
-            Real,
-            -5.5,
-            String,
-            s,
-            s == "-5.5"
-        );
-        builtin_conversion_function_simple_test!(StringBuiltin {}, Integer, 1, String, s, s == "1");
-        builtin_conversion_function_simple_test!(
-            StringBuiltin {},
-            Boolean,
-            false,
-            String,
-            s,
-            s == "false"
-        );
-        builtin_conversion_function_simple_test!(
-            StringBuiltin {},
-            Boolean,
-            true,
-            String,
-            s,
-            s == "true"
-        );
-    }
-
-    #[test]
-    fn test_interpret_builtin_function_unsigned() {
-        let ib = UnsignedBuiltin {};
-
-        let arg_values = ArgumentList(vec![
-            Value::String("5".to_string()),
-            Value::String("5".to_string()),
-        ]);
-
-        assert_matches!(
-            *ib.interpw(arg_values)
-                .expect_err("Could interpret call to builtin function with wrong argument count"),
-            BuiltinInterpError::ArgumentMiscount(1, 2)
-        );
-
-        builtin_conversion_function_simple_test!(
-            UnsignedBuiltin {},
-            String,
-            "5".to_string(),
-            Unsigned,
-            5
-        );
-
-        builtin_conversion_function_simple_test!(
-            UnsignedBuiltin {},
-            String,
-            "0xff".to_string(),
-            Unsigned,
-            255
-        );
-
-        builtin_conversion_function_extended_test!(
-            UnsignedBuiltin {},
-            Value::String("x05".to_string()),
-            Value::Nil
-        );
-
-        builtin_conversion_function_extended_test!(
-            UnsignedBuiltin {},
-            Value::String("-505".to_string()),
-            Value::Nil
-        );
-
-        builtin_conversion_function_extended_test!(
-            UnsignedBuiltin {},
-            Value::String("abc".to_string()),
-            Value::Nil
-        );
-
-        builtin_conversion_function_simple_test!(UnsignedBuiltin {}, Real, 5.5, Unsigned, 5);
-        builtin_conversion_function_simple_test!(UnsignedBuiltin {}, Real, -5.5, Unsigned, 0);
-        builtin_conversion_function_simple_test!(UnsignedBuiltin {}, Integer, 1, Unsigned, 1);
-        builtin_conversion_function_simple_test!(UnsignedBuiltin {}, Integer, -1, Unsigned, 0);
-        builtin_conversion_function_simple_test!(UnsignedBuiltin {}, Boolean, false, Unsigned, 0);
-        builtin_conversion_function_simple_test!(UnsignedBuiltin {}, Boolean, true, Unsigned, 1);
-    }
-
-    #[test]
-    fn test_interpret_builtin_function_real() {
-        let ib = RealBuiltin {};
-
-        let arg_values = ArgumentList(vec![
-            Value::String("5".to_string()),
-            Value::String("5".to_string()),
-        ]);
-
-        assert_matches!(
-            *ib.interpw(arg_values)
-                .expect_err("Could interpret call to builtin function with wrong argument count"),
-            BuiltinInterpError::ArgumentMiscount(1, 2)
-        );
-
-        builtin_conversion_function_simple_test!(
-            RealBuiltin {},
-            String,
-            "5.5".to_string(),
-            Real,
-            5.5
-        );
-
-        builtin_conversion_function_simple_test!(
-            RealBuiltin {},
-            String,
-            "-505.5".to_string(),
-            Real,
-            -505.5
-        );
-
-        builtin_conversion_function_extended_test!(
-            RealBuiltin {},
-            Value::String("abc".to_string()),
-            Value::Nil
-        );
-
-        builtin_conversion_function_simple_test!(RealBuiltin {}, Real, 5.5, Real, 5.5);
-        builtin_conversion_function_simple_test!(RealBuiltin {}, Real, -5.5, Real, -5.5);
-        builtin_conversion_function_simple_test!(RealBuiltin {}, Integer, 1, Real, 1.0);
-        builtin_conversion_function_simple_test!(RealBuiltin {}, Integer, -21, Real, -21.0);
-        builtin_conversion_function_simple_test!(RealBuiltin {}, Boolean, false, Real, 0.0);
-        builtin_conversion_function_simple_test!(RealBuiltin {}, Boolean, true, Real, 1.0);
-    }
-}
-
-/// Test semantics and "checking" implementation of builtin functions directly.
-///
-/// See `type_check_tests` for similar tests in the context of analyzing a MEL expression.
-#[cfg(test)]
-mod builtin_function_interpreter_tests {
-    use std::assert_matches;
-
-    use crate::mel::{
-        interpreter::{
-            builtins::BuiltinFunctionInterpreter,
-            error::BuiltinInterpError,
-            values::Value::{self, ArgumentList},
-        },
-        types::{Add_Query_MultiBuiltin, Type},
-    };
 
     #[test]
     fn test_interpret_builtin_function_query_path() {
