@@ -29,7 +29,7 @@ uuid = "1.29.2"
 rand = "0.10.4"
 
 [features]
-default = ["nginx", "dcdn"]
+default = ["dcdn"]
 
 disable-domain = []
 hmds = ["dep:reqwest", "dep:tokio"]
