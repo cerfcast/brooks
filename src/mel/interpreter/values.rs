@@ -95,7 +95,7 @@ impl Display for StructValue {
 }
 
 #[derive(Default, Debug, Clone, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "lowercase")]
 pub enum Value {
     Integer(i64),
     Unsigned(u64),
