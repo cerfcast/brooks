@@ -41,7 +41,7 @@ mod interpreter_tests {
     };
     use std::{assert_matches, collections::HashMap};
     macro_rules! mel_evaluation_erroring_test {
-        ($interp:literal, $error:pat) => {{
+        ($interp:literal, $error:pat $(, $if:expr)*) => {{
             let expr = $interp;
 
             let compile_result = compile(expr);
@@ -54,12 +54,12 @@ mod interpreter_tests {
                 .visit(&ast, &visitor, context)
                 .expect_err("Could analyze MEL expression with invalid types to binary operator");
 
-            assert_matches!(*result.error, $error);
+            assert_matches!(*result.error, $error $(if $if).*);
         }};
     }
 
     macro_rules! mel_evaluation_test {
-        ($interp:literal, $output:pat) => {{
+        ($interp:literal, $output:pat $(, $if:expr)*) => {{
             let expr = $interp;
 
             let compile_result = compile(expr);
@@ -87,7 +87,7 @@ mod interpreter_tests {
                 .visit(&expr, &visitor, context)
                 .expect("Could not interpret");
 
-            assert_matches!(result.val, Some($output));
+            assert_matches!(result.val, Some($output) $(if $if).*);
         }};
     }
 
@@ -102,12 +102,27 @@ mod interpreter_tests {
         mel_evaluation_test!("\"testing\" ~= /tes.*ng/", Value::Boolean(true));
         mel_evaluation_test!("\"testing\" ~= /ts.*ng/", Value::Boolean(false));
         mel_evaluation_test!("true ? 5 : 4", Value::Integer(5));
+        mel_evaluation_test!("!true", Value::Boolean(false));
+        mel_evaluation_test!("!false", Value::Boolean(true));
+        mel_evaluation_test!("(not true) and false", Value::Boolean(false));
+        mel_evaluation_test!("not (true and false)", Value::Boolean(true));
+        mel_evaluation_test!("not true and false", Value::Boolean(false));
     }
 
     #[test]
     fn test_mel_evaluation_error() {
         mel_evaluation_erroring_test!("5 < false", AnalysisError::Mismatch(Integer, Boolean));
         mel_evaluation_erroring_test!("5.0 < false", AnalysisError::Mismatch(Real, Boolean));
+        mel_evaluation_erroring_test!(
+            "!5",
+            AnalysisError::InvalidType(x, Integer),
+            x == vec![Boolean]
+        );
+        mel_evaluation_erroring_test!(
+            "not 5",
+            AnalysisError::InvalidType(x, Integer),
+            x == vec![Boolean]
+        );
     }
 
     #[test]

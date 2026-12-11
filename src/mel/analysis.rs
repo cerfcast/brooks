@@ -27,7 +27,7 @@ use crate::{
     common::TextLocation,
     environment::scope::Scopes,
     mel::{
-        ast::RealLiteral,
+        ast::{PrefixExpr, PrefixOperator, RealLiteral},
         error::{AnalysisAssertions, AnalysisError, AnalysisLocatableError, AnalysisPreconditions},
         types::{ArgumentTypeList, ParamsTypeCheckerError, ParamsTypeCheckerGenerator},
     },
@@ -71,6 +71,7 @@ impl Expr<Analyzed> {
         match self {
             Expr::FunctionCall(function_call) => function_call.aug.tipe.clone(),
             Expr::BinaryExpr(binary_expr) => binary_expr.aug.tipe.clone(),
+            Expr::PrefixExpr(prefix_expr) => prefix_expr.aug.tipe.clone(),
             Expr::TernaryExpr(ternary_expr) => ternary_expr.aug.tipe.clone(),
             Expr::Identifier(identifier) => identifier.aug.tipe.clone(),
             Expr::ArgumentList(argument_list) => argument_list.aug.tipe.clone(),
@@ -84,6 +85,7 @@ impl Expr<Analyzed> {
         let analyzed = match self {
             Expr::FunctionCall(function_call) => &function_call.aug,
             Expr::BinaryExpr(binary_expr) => &binary_expr.aug,
+            Expr::PrefixExpr(prefix_expr) => &prefix_expr.aug,
             Expr::TernaryExpr(ternary_expr) => &ternary_expr.aug,
             Expr::Identifier(identifier) => &identifier.aug,
             Expr::ArgumentList(argument_list) => &argument_list.aug,
@@ -100,6 +102,7 @@ impl<A: Clone + Debug> Display for Expr<A> {
         match self {
             Expr::FunctionCall(_) => write!(f, "FunctionCall"),
             Expr::BinaryExpr(_) => write!(f, "BinaryExpr"),
+            Expr::PrefixExpr(_) => write!(f, "PrefixExpr"),
             Expr::TernaryExpr(_) => write!(f, "TernaryExpr"),
             Expr::Identifier(_) => write!(f, "Identifier"),
             Expr::ArgumentList(_) => write!(f, "ArgumentList"),
@@ -638,6 +641,46 @@ impl AstVisitor<MelAnalysisContext, (), AnalysisLocatableError> for MelTypeCheck
                 },
             }))),
         )
+    }
+
+    fn visit_prefix_expr(
+        &self,
+        ast: &ast::PrefixExpr<()>,
+        context: MelAnalysisContext,
+        driver: &AstVisitorDriver,
+    ) -> AstVisitorResult<MelAnalysisContext, AnalysisLocatableError> {
+        let right = driver
+            .visit(&ast.right, self, context.clone())?
+            .expr
+            .ok_or(AnalysisLocatableError {
+                error: AnalysisError::AssertionFailure(ContextMissingExpr(
+                    "visit_prefix_expr".into(),
+                ))
+                .into(),
+                location: ast.right.location(),
+            })?;
+
+        let right_type = right.tipe();
+
+        let (valid_types, result_type) = match &ast.op {
+            PrefixOperator::Negation(_) => (vec![Type::Boolean], Type::Boolean),
+        };
+        if !valid_types.contains(&right_type) {
+            return Err(AnalysisLocatableError {
+                error: InvalidType(valid_types, right_type).into(),
+                location: right.location(),
+            });
+        }
+
+        Ok(context.update_expr(Expr::PrefixExpr(Arc::new(PrefixExpr {
+            right,
+            op: ast.op.clone(),
+            location: ast.location.clone(),
+            aug: Analyzed {
+                tipe: result_type,
+                constant: None,
+            },
+        }))))
     }
 }
 
@@ -2009,6 +2052,27 @@ mod type_check_tests {
     }
 }
 
+pub struct ConstPrefixEvaluator {}
+
+impl ConstPrefixEvaluator {
+    pub fn const_evaluatable(_: &ast::PrefixOperator) -> bool {
+        true
+    }
+
+    fn evaluate_prefix_expr(
+        right: &CompiledConstant,
+        right_type: Type,
+        op: ast::PrefixOperator,
+    ) -> Result<CompiledConstant, Box<AnalysisError>> {
+        match op {
+            PrefixOperator::Negation(_) => match right {
+                CompiledConstant::Boolean(b) => Ok(CompiledConstant::Boolean(!b)),
+                _ => Err(AnalysisError::Mismatch(Type::Boolean, right_type).into()),
+            },
+        }
+    }
+}
+
 pub struct ConstEvaluator {}
 
 impl ConstEvaluator {
@@ -2407,6 +2471,74 @@ impl AstVisitor<MelAnalysisContext, (), AnalysisLocatableError> for MelOptimizer
     ) -> AstVisitorResult<MelAnalysisContext, AnalysisLocatableError> {
         Ok(context.clone())
     }
+
+    fn visit_prefix_expr(
+        &self,
+        ast: &ast::PrefixExpr<()>,
+        context: MelAnalysisContext,
+        driver: &AstVisitorDriver,
+    ) -> AstVisitorResult<MelAnalysisContext, AnalysisLocatableError> {
+        let expr = context.expr.as_ref().ok_or(AnalysisLocatableError {
+            error: AnalysisError::PreconditionFailure(AnalysisPreconditions::ContextMissingExpr(
+                "visit_prefix_expr".into(),
+            ))
+            .into(),
+            location: ast.location.clone(),
+        })?;
+
+        let analyzed_prefix_expr = match expr {
+            Expr::PrefixExpr(prefix_expr) => (**prefix_expr).clone(),
+            _ => todo!(),
+        };
+
+        let right = driver
+            .visit(
+                &ast.right,
+                self,
+                context.update_expr(analyzed_prefix_expr.right),
+            )?
+            .expr
+            .ok_or(AnalysisLocatableError {
+                error: AnalysisError::AssertionFailure(ContextMissingExpr(
+                    "visit_prefix_expr".into(),
+                ))
+                .into(),
+                location: ast.location.clone(),
+            })?;
+
+        let constant = match right.constant() {
+            Some(cr) => {
+                if ConstPrefixEvaluator::const_evaluatable(&ast.op) {
+                    Some(
+                        ConstPrefixEvaluator::evaluate_prefix_expr(
+                            &cr,
+                            right.tipe(),
+                            ast.op.clone(),
+                        )
+                        .map_err(|e| AnalysisLocatableError {
+                            error: e,
+                            location: ast.location.clone(),
+                        })?,
+                    )
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        };
+
+        Ok(
+            context.update_expr(Expr::PrefixExpr(Arc::new(ast::PrefixExpr {
+                right,
+                op: ast.op.clone(),
+                location: ast.location.clone(),
+                aug: Analyzed {
+                    tipe: expr.tipe(),
+                    constant,
+                },
+            }))),
+        )
+    }
 }
 
 #[cfg(test)]
@@ -2415,11 +2547,91 @@ mod optimizer_tests {
         analysis::{
             Analyzed, CompiledConstant, MelAnalysisContext, MelOptimizer, MelTypeChecker, ast::Expr,
         },
-        ast::{AstVisitorDriver, BinaryExpr},
+        ast::{AstVisitorDriver, BinaryExpr, PrefixExpr},
         compiler::compile,
         types::Type,
     };
     use std::assert_matches;
+
+    #[test]
+    fn test_optimize_prefix_bang() {
+        let expr = "!true";
+
+        let compile_result = compile(expr);
+        let ast = compile_result.expect("Compilation error");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelTypeChecker {};
+        let context = MelAnalysisContext::default();
+        let result = driver
+            .visit(&ast, &visitor, context)
+            .expect("Could not analyze");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelOptimizer {};
+        let result = driver
+            .visit(&ast, &visitor, result)
+            .expect("Could not analyze");
+
+        let result = result.expr.expect("Could not get the analyzed expression");
+        let prefix_expr = match result {
+            Expr::PrefixExpr(id) => id,
+            _ => todo!(),
+        };
+
+        assert_matches!(
+            *prefix_expr,
+            PrefixExpr::<Analyzed> {
+                right: _,
+                op: _,
+                location: _,
+                aug: Analyzed {
+                    tipe: Type::Boolean,
+                    constant: Some(CompiledConstant::Boolean(false)),
+                }
+            }
+        );
+    }
+
+    #[test]
+    fn test_optimize_prefix_bang_false() {
+        let expr = "!false";
+
+        let compile_result = compile(expr);
+        let ast = compile_result.expect("Compilation error");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelTypeChecker {};
+        let context = MelAnalysisContext::default();
+        let result = driver
+            .visit(&ast, &visitor, context)
+            .expect("Could not analyze");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelOptimizer {};
+        let result = driver
+            .visit(&ast, &visitor, result)
+            .expect("Could not analyze");
+
+        let result = result.expr.expect("Could not get the analyzed expression");
+        let prefix_expr = match result {
+            Expr::PrefixExpr(id) => id,
+            _ => todo!(),
+        };
+
+        assert_matches!(
+            *prefix_expr,
+            PrefixExpr::<Analyzed> {
+                right: _,
+                op: _,
+                location: _,
+                aug: Analyzed {
+                    tipe: Type::Boolean,
+                    constant: Some(CompiledConstant::Boolean(true)),
+                }
+            }
+        );
+    }
 
     #[test]
     fn test_optimize_binary_expr() {

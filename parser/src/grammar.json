@@ -544,6 +544,23 @@
               }
             ]
           }
+        },
+        {
+          "type": "PREC_RIGHT",
+          "value": 7,
+          "content": {
+            "type": "SEQ",
+            "members": [
+              {
+                "type": "SYMBOL",
+                "name": "not"
+              },
+              {
+                "type": "SYMBOL",
+                "name": "expr"
+              }
+            ]
+          }
         }
       ]
     },
@@ -713,6 +730,10 @@
     "bang": {
       "type": "STRING",
       "value": "!"
+    },
+    "not": {
+      "type": "STRING",
+      "value": "not"
     },
     "uneg": {
       "type": "STRING",

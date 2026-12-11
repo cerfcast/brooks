@@ -24,7 +24,7 @@ use crate::{
         ast::RealLiteral,
         interpreter::{
             error::{
-                InterpAssertion::{self, SuccessWithoutValue},
+                InterpAssertion::{self, SuccessWithoutValue, TypeMismatch},
                 InterpError::{self, UnknownIdentifier},
                 InterpLocatableError,
             },
@@ -897,5 +897,58 @@ impl AstVisitor<MelInterpContext, Analyzed, Box<InterpLocatableError>> for MelIn
         }
 
         Ok(context.update_val(Some(member_value)))
+    }
+
+    fn visit_prefix_expr(
+        &self,
+        ast: &ast::PrefixExpr<Analyzed>,
+        context: MelInterpContext,
+        driver: &AstVisitorDriver,
+    ) -> AstVisitorResult<MelInterpContext, Box<InterpLocatableError>> {
+        let context = use_log!(context, |log: LogMsgs| {
+            trace_with_loc!(log, ast.location.clone(), "Evaluating prefix expression")
+        });
+
+        use_constant!(ast.aug.constant, ast.location, context);
+
+        let context = context.update_val(None);
+        let context = driver.visit(&ast.right, self, context)?;
+
+        let right_value = match &context.val {
+            Some(v) => v.clone(),
+            None => {
+                return Err(InterpLocatableError {
+                    error: InterpError::Assertion(
+                        SuccessWithoutValue(
+                            "right_operand".to_string(),
+                            "visit_prefix_expr".to_string(),
+                        )
+                        .into(),
+                    )
+                    .into(),
+                    location: ast.right.location(),
+                    context,
+                }
+                .into());
+            }
+        };
+
+        let result = match ast.op {
+            ast::PrefixOperator::Negation(_) => match right_value {
+                Value::Boolean(b) => Value::Boolean(!b),
+                _ => {
+                    return Err(InterpLocatableError {
+                        error: InterpError::Assertion(
+                            TypeMismatch(Type::Boolean, (&right_value).into()).into(),
+                        )
+                        .into(),
+                        location: ast.right.location(),
+                        context,
+                    }
+                    .into());
+                }
+            },
+        };
+        Ok(context.update_val(Some(result)))
     }
 }

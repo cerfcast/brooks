@@ -481,4 +481,13 @@ impl AstVisitor<MelCodegenContext, Analyzed, MelCodegenLocatableError> for MelCo
 
         todo!()
     }
+
+    fn visit_prefix_expr(
+        &self,
+        _ast: &ast::PrefixExpr<Analyzed>,
+        _context: MelCodegenContext,
+        _driver: &AstVisitorDriver,
+    ) -> AstVisitorResult<MelCodegenContext, MelCodegenLocatableError> {
+        todo!()
+    }
 }

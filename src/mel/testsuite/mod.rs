@@ -15,11 +15,18 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
+use std::{collections::HashMap, fs::OpenOptions, io::BufReader, path::Path};
+
 use serde::{Deserialize, Serialize};
+
+pub mod test;
 
 use crate::{
     environment::scope::Scope,
-    mel::{interpreter::values::Value, types::Type},
+    mel::{
+        interpreter::values::{StructValue, Value},
+        types::{Struct, Type},
+    },
 };
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -46,4 +53,60 @@ pub struct Test {
 pub struct TestSuite {
     pub types: Scope<Type>,
     pub tests: Vec<Test>,
+}
+
+fn check_struct_value(
+    fields: &HashMap<String, Value>,
+    tpe: &Struct,
+    tpes: &Scope<Type>,
+) -> Result<(), std::io::Error> {
+    let mut result_value = StructValue::new(tpe.clone());
+    for (name, value) in fields {
+        result_value
+            .insert_field(name, value.clone())
+            .map_err(|e| {
+                std::io::Error::other(format!(
+                    "Error setting field ({name}) from the value of type {tpe}: {e}."
+                ))
+            })?;
+    }
+
+    if let Some(found_type) = tpes.lookup(&tpe.name) {
+        if found_type != Type::Struct(tpe.clone()) {
+            return Err(std::io::Error::other(format!(
+                "The type {found_type} of a value does not match the test suite's declared type {tpe}."
+            )));
+        }
+    } else {
+        return Err(std::io::Error::other(format!(
+            "The type {} of a value is not declared in the test suite's types.",
+            tpe.name
+        )));
+    }
+    Ok(())
+}
+
+pub fn verify(path: &Path) -> Result<TestSuite, std::io::Error> {
+    let test_file = OpenOptions::new()
+        .read(true)
+        .open(path)
+        .map_err(|e| std::io::Error::other(format!("Error opening test file {:?}: {}", path, e)))?;
+
+    let test_file_reader = BufReader::new(test_file);
+    let suite: TestSuite = serde_json::from_reader(test_file_reader)?;
+
+    let (tests, types) = (&suite.tests, &suite.types);
+
+    for test in tests {
+        if let TestResult::Success(Value::Struct(StructValue { fields, tpe })) = &test.outcome {
+            check_struct_value(fields, tpe, types)?
+        }
+
+        for context_value in test.context.items.values() {
+            if let Value::Struct(StructValue { fields, tpe }) = context_value {
+                check_struct_value(fields, tpe, types)?
+            }
+        }
+    }
+    Ok(suite)
 }

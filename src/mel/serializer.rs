@@ -22,7 +22,7 @@ use std::fmt::Display;
 use crate::common::TextLocation;
 use crate::mel::ast::{
     BinaryInfixOperator, ComparisonOperator, LogicOperator, MathOperator, MemberAccessOperator,
-    StringConcatOperator, TernaryOperator,
+    NegationOperator, PrefixOperator, StringConcatOperator, TernaryOperator,
 };
 use crate::mel::{
     analysis::{self, Analyzed},
@@ -67,6 +67,15 @@ impl Display for ComparisonOperator {
             ComparisonOperator::Gte => write!(f, ">="),
             ComparisonOperator::Re => write!(f, "~="),
             ComparisonOperator::IP => write!(f, "ipmatch"),
+        }
+    }
+}
+
+impl Display for PrefixOperator {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            PrefixOperator::Negation(NegationOperator::Bang) => write!(f, "!"),
+            PrefixOperator::Negation(NegationOperator::Not) => write!(f, "not"),
         }
     }
 }
@@ -344,6 +353,26 @@ impl AstVisitor<AstTextSerializerContext, (), AstTextSerializerError> for AstTex
 
         context = context.append("\t".repeat(context.indent) + "Member:\n");
         context = self.visit_identifier(&ast.member, context.indent(), driver)?;
+        context = context.unindent();
+
+        context = context.unindent();
+        Ok(context)
+    }
+
+    fn visit_prefix_expr(
+        &self,
+        ast: &ast::PrefixExpr<()>,
+        context: AstTextSerializerContext,
+        driver: &AstVisitorDriver,
+    ) -> AstVisitorResult<AstTextSerializerContext, AstTextSerializerError> {
+        let mut context = context.append("\t".repeat(context.indent) + "Prefix Expression:\n");
+
+        context = context.indent();
+
+        context = context.append("\t".repeat(context.indent) + &format!("Operation: {}\n", ast.op));
+
+        context = context.append("\t".repeat(context.indent) + "Right:\n");
+        context = driver.visit(&ast.right, self, context.indent())?;
         context = context.unindent();
 
         context = context.unindent();
@@ -1010,6 +1039,41 @@ impl AstVisitor<AstTextSerializerContext, Analyzed, AstTextSerializerError> for 
 
         Ok(context)
     }
+
+    fn visit_prefix_expr(
+        &self,
+        ast: &ast::PrefixExpr<Analyzed>,
+        context: AstTextSerializerContext,
+        driver: &AstVisitorDriver,
+    ) -> AstVisitorResult<AstTextSerializerContext, AstTextSerializerError> {
+        let mut context = context.append("\t".repeat(context.indent) + "Prefix Expression:\n");
+
+        context = context.indent();
+        context = context.append("\t".repeat(context.indent) + &format!("Operation: {}\n", ast.op));
+
+        context = context.append("\t".repeat(context.indent) + "Right:\n");
+        context = driver.visit(&ast.right, self, context.indent())?;
+        context = context.unindent();
+
+        context = context.append("\n".into());
+
+        context = context.append("\t".repeat(context.indent) + &format!("Type: {}", ast.aug.tipe));
+        context = context.append("\n".into());
+
+        context = context.append(
+            "\t".repeat(context.indent)
+                + &ast
+                    .aug
+                    .constant
+                    .as_ref()
+                    .map(|c| format!("Constant value: {c}"))
+                    .unwrap_or("Not a constant".to_string()),
+        );
+
+        context = context.unindent();
+
+        Ok(context)
+    }
 }
 
 #[cfg(test)]
@@ -1023,6 +1087,90 @@ mod analyzed_serializer_tests {
         compiler::compile,
         serializer::{AstTextSerializer, AstTextSerializerContext, AstVisitorDriver},
     };
+
+    #[test]
+    fn serialize_analyzed_prefix_bang_expression() {
+        let code = "!false";
+        let expected = "Prefix Expression:
+\tOperation: !
+\tRight:
+\t\tLiteral: false
+\t\t\tType: Bool
+\t\t\tConstant value: false
+\tType: Bool
+\tConstant value: true";
+
+        let compile_result = compile(code);
+        let ast = compile_result.expect("Compilation error");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelTypeChecker {};
+        let context = MelAnalysisContext::default();
+        let result = driver
+            .visit(&ast, &visitor, context)
+            .expect("Could not analyze");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelOptimizer {};
+        let result = driver
+            .visit(&ast, &visitor, result)
+            .expect("Could not analyze");
+
+        let result = result.expr.expect("Could not get the analyzed expression");
+
+        let driver = AstVisitorDriver {};
+        let visitor = AstTextSerializer {};
+        let context = AstTextSerializerContext {
+            serialized: "".to_string(),
+            indent: 0,
+        };
+        let result = driver
+            .visit(&result, &visitor, context)
+            .expect("Could not serialize");
+        pretty_assertions::assert_eq!(result.serialized, expected);
+    }
+
+    #[test]
+    fn serialize_analyzed_prefix_not_expression() {
+        let code = "not false";
+        let expected = "Prefix Expression:
+\tOperation: not
+\tRight:
+\t\tLiteral: false
+\t\t\tType: Bool
+\t\t\tConstant value: false
+\tType: Bool
+\tConstant value: true";
+
+        let compile_result = compile(code);
+        let ast = compile_result.expect("Compilation error");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelTypeChecker {};
+        let context = MelAnalysisContext::default();
+        let result = driver
+            .visit(&ast, &visitor, context)
+            .expect("Could not analyze");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelOptimizer {};
+        let result = driver
+            .visit(&ast, &visitor, result)
+            .expect("Could not analyze");
+
+        let result = result.expr.expect("Could not get the analyzed expression");
+
+        let driver = AstVisitorDriver {};
+        let visitor = AstTextSerializer {};
+        let context = AstTextSerializerContext {
+            serialized: "".to_string(),
+            indent: 0,
+        };
+        let result = driver
+            .visit(&result, &visitor, context)
+            .expect("Could not serialize");
+        pretty_assertions::assert_eq!(result.serialized, expected);
+    }
 
     #[test]
     fn serialize_analyzed_string_expression() {

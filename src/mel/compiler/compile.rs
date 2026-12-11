@@ -25,11 +25,14 @@ use tree_sitter::{self, Node};
 use crate::common::TextLocation;
 use crate::mel::ast::Expr::BinaryExpr;
 use crate::mel::ast::Expr::MemberAccess;
+use crate::mel::ast::Expr::PrefixExpr;
 use crate::mel::ast::Expr::TernaryExpr;
 use crate::mel::ast::Literal::Real;
 use crate::mel::ast::Literal::{Boolean, Number};
 use crate::mel::ast::LogicOperator::{And, Or};
 use crate::mel::ast::MathOperator::{Divide, Minus, Modulo, Multiply, Plus};
+use crate::mel::ast::NegationOperator;
+use crate::mel::ast::PrefixOperator;
 use crate::mel::ast::{Argument, BinaryInfixOperator, StringConcatOperator};
 use crate::mel::compiler::error::CompilerError;
 use crate::mel::compiler::error::CompilerLocatableError;
@@ -97,6 +100,18 @@ pub trait SyntaxVisitor<T>: Sized {
         driver: &SyntaxVisitorDriver,
     ) -> SyntaxVisitorResult<T>;
     fn visit_logic_operator(
+        &self,
+        syntax: Node,
+        context: T,
+        driver: &SyntaxVisitorDriver,
+    ) -> SyntaxVisitorResult<T>;
+    fn visit_negation_operator(
+        &self,
+        syntax: Node,
+        context: T,
+        driver: &SyntaxVisitorDriver,
+    ) -> SyntaxVisitorResult<T>;
+    fn visit_prefix_expr(
         &self,
         syntax: Node,
         context: T,
@@ -192,6 +207,7 @@ pub trait SyntaxVisitor<T>: Sized {
 #[derive(Default, Debug, Clone)]
 pub enum MELCompilerContext {
     Expr(ast::Expr<()>),
+    PrefixOperator(ast::PrefixOperator),
     BinaryOperator(ast::BinaryInfixOperator),
     TernaryOperator(ast::TernaryOperator),
     #[default]
@@ -397,6 +413,31 @@ impl SyntaxVisitor<MELCompilerContext> for MELCompiler {
         if walker.node().grammar_name() == "string_concat" {
             return Ok(MELCompilerContext::BinaryOperator(
                 BinaryInfixOperator::Concat(StringConcatOperator {}),
+            ));
+        }
+        Err(CompilerLocatableError {
+            error: CompilerError::BadGrammarElement,
+            location: syntax.into(),
+        })
+    }
+
+    fn visit_negation_operator(
+        &self,
+        syntax: Node,
+        _context: MELCompilerContext,
+        _driver: &SyntaxVisitorDriver,
+    ) -> SyntaxVisitorResult<MELCompilerContext> {
+        let mut walker = syntax.walk();
+        walker.goto_first_child();
+
+        if walker.node().grammar_name() == "bang" {
+            return Ok(MELCompilerContext::PrefixOperator(
+                PrefixOperator::Negation(NegationOperator::Bang),
+            ));
+        }
+        if walker.node().grammar_name() == "not" {
+            return Ok(MELCompilerContext::PrefixOperator(
+                PrefixOperator::Negation(NegationOperator::Not),
             ));
         }
         Err(CompilerLocatableError {
@@ -942,6 +983,48 @@ impl SyntaxVisitor<MELCompilerContext> for MELCompiler {
             }
         }
     }
+
+    fn visit_prefix_expr(
+        &self,
+        syntax: Node,
+        context: MELCompilerContext,
+        driver: &SyntaxVisitorDriver,
+    ) -> SyntaxVisitorResult<MELCompilerContext> {
+        let mut walker = syntax.walk();
+
+        walker.goto_first_child();
+
+        let operator = match driver.visit(walker.node(), self, context.clone())? {
+            MELCompilerContext::PrefixOperator(oper) => {
+                Result::<PrefixOperator, CompilerLocatableError>::Ok(oper)
+            }
+            _ => Result::<PrefixOperator, CompilerLocatableError>::Err(CompilerLocatableError {
+                error: CompilerError::EmptyContext,
+                location: syntax.into(),
+            }),
+        }?;
+
+        walker.goto_next_sibling();
+
+        let right = match driver.visit(walker.node(), self, context.clone())? {
+            MELCompilerContext::Expr(right) => {
+                Result::<Expr<()>, CompilerLocatableError>::Ok(right)
+            }
+            _ => Result::<Expr<()>, CompilerLocatableError>::Err(CompilerLocatableError {
+                error: CompilerError::EmptyContext,
+                location: syntax.into(),
+            }),
+        }?;
+
+        Ok(MELCompilerContext::Expr(PrefixExpr(Arc::new(
+            ast::PrefixExpr {
+                op: operator,
+                right,
+                location: syntax.into(),
+                aug: (),
+            },
+        ))))
+    }
 }
 
 pub struct SyntaxVisitorDriver {}
@@ -999,6 +1082,18 @@ impl SyntaxVisitorDriver {
             hm.insert(
                 name.clone(),
                 U::visit_logic_operator as fn(&U, Node, _, &Self) -> SyntaxVisitorResult<T>,
+            );
+        });
+        ast::NegationOperator::name().iter().for_each(|name| {
+            hm.insert(
+                name.clone(),
+                U::visit_negation_operator as fn(&U, Node, _, &Self) -> SyntaxVisitorResult<T>,
+            );
+        });
+        ast::PrefixExpr::<()>::name().iter().for_each(|name| {
+            hm.insert(
+                name.clone(),
+                U::visit_prefix_expr as fn(&U, Node, _, &Self) -> SyntaxVisitorResult<T>,
             );
         });
         ast::StringConcatOperator::name().iter().for_each(|name| {

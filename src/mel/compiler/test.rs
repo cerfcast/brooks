@@ -215,4 +215,31 @@ mod tests {
             }
             if msg == "Bad token: /");
     }
+
+    #[test]
+    fn parse_simple_unary_bang() {
+        let code = "!true";
+        let compile_result = compile(code);
+
+        println!("compile result: {compile_result:?}");
+        assert!(compile_result.is_ok());
+    }
+
+    #[test]
+    fn parse_simple_unary_not() {
+        let code = "not true";
+        let compile_result = compile(code);
+
+        println!("compile result: {compile_result:?}");
+        assert!(compile_result.is_ok());
+    }
+
+    #[test]
+    fn parse_simple_unary_not_precedence() {
+        let code = "not true or false";
+        let compile_result = compile(code);
+
+        println!("compile result: {compile_result:?}");
+        assert!(compile_result.is_ok());
+    }
 }

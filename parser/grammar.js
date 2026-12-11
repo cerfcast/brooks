@@ -85,7 +85,8 @@ export default grammar({
 
     prefix_expr: $ => choice(
       ...[
-        [$.bang, precedences.UNARY]
+        [$.bang, precedences.UNARY],
+        [$.not, precedences.UNARY]
       ].map(([op, precedence]) => 
         prec.right(precedence, seq(op, $.expr))
       )
@@ -120,6 +121,7 @@ export default grammar({
     plus: _ => '+',
     minus: _ => '-',
     bang: _ => '!',
+    not: _ => "not",
     uneg: _ => '~',
 
     ternary_question: _ => '?',
