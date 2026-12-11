@@ -17,8 +17,8 @@
 
 #[cfg(test)]
 mod interpreter_tests {
-    use std::{assert_matches, collections::HashMap, sync::Arc};
-
+    use crate::mel::error::AnalysisError;
+    use crate::mel::types::Type::{Boolean, Integer};
     use crate::{
         environment::scope::Scopes,
         mel::{
@@ -43,6 +43,7 @@ mod interpreter_tests {
             },
         },
     };
+    use std::{assert_matches, collections::HashMap, sync::Arc};
 
     #[test]
     fn test_interp_binary_comparison_expr() {
@@ -74,6 +75,23 @@ mod interpreter_tests {
             .expect("Could not interpret");
 
         assert_matches!(result.val, Some(Value::Boolean(false)));
+    }
+
+    #[test]
+    fn test_interp_binary_comparison_bad_type() {
+        let expr = "5 < false";
+
+        let compile_result = compile(expr);
+        let ast = compile_result.expect("Compilation error");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelTypeChecker {};
+        let context = MelAnalysisContext::default();
+        let result = driver
+            .visit(&ast, &visitor, context)
+            .expect_err("Could analyze MEL expression with invalid types to binary operator");
+
+        assert_matches!(*result.error, AnalysisError::Mismatch(Integer, Boolean));
     }
 
     #[test]

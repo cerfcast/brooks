@@ -40,3 +40,5 @@ pub static MEL_USER_SET_VARIABLE_STRUCT_NAME: &str = "var";
 
 #[cfg(test)]
 mod tests;
+
+pub mod testsuite;
