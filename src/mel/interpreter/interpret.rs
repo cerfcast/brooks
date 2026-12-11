@@ -252,6 +252,7 @@ impl MelInterp {
                         ComparisonOperator::Lte => Ok(Value::Boolean(left <= right)),
                         ComparisonOperator::Gt => Ok(Value::Boolean(left > right)),
                         ComparisonOperator::Gte => Ok(Value::Boolean(left >= right)),
+                        ComparisonOperator::Ne => Ok(Value::Boolean(left != right)),
                         _ => todo!(),
                     }
                 }
