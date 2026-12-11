@@ -34,7 +34,7 @@ use crate::{
 //BEGIN: Types
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "lowercase")]
 pub struct Struct {
     pub name: String,
     fields: HashMap<String, Type>,
