@@ -43,7 +43,7 @@ use crate::mel::{
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StructValue {
-    pub fields: HashMap<String, TypedValue>,
+    pub fields: HashMap<String, Value>,
     pub tpe: Struct,
 }
 
@@ -55,14 +55,16 @@ impl StructValue {
         }
     }
 
-    pub fn insert_field(&mut self, name: &str, value: TypedValue) -> Result<(), Box<InterpError>> {
+    pub fn insert_field(&mut self, name: &str, value: Value) -> Result<(), Box<InterpError>> {
         let ft = self
             .tpe
             .get_field(name)
             .ok_or(InterpError::UnknownField(name.to_string()))?;
 
-        if ft != value.tpe {
-            return Err(InterpError::MistypedField(name.to_string(), ft.clone(), value.tpe).into());
+        if ft != (&value).into() {
+            return Err(
+                InterpError::MistypedField(name.to_string(), ft.clone(), (&value).into()).into(),
+            );
         }
 
         self.fields.insert(name.to_string(), value);
@@ -107,7 +109,7 @@ pub enum Value {
     Function(Arc<dyn BuiltinFunction>),
     Struct(StructValue),
     #[serde(skip)]
-    ArgumentList(Vec<TypedValue>),
+    ArgumentList(Vec<Value>),
     Nil,
     #[default]
     Uninitialized,
@@ -136,15 +138,9 @@ impl From<&Value> for Type {
     }
 }
 
-#[derive(Default, Debug, Clone, Serialize, Deserialize)]
-pub struct TypedValue {
-    pub value: Value,
-    pub tpe: Type,
-}
-
-impl Display for TypedValue {
+impl Display for Value {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match &self.value {
+        match &self {
             Value::Nil => write!(f, "nil"),
             Value::Integer(i) => write!(f, "{i}"),
             Value::Unsigned(u) => write!(f, "{u}"),
@@ -169,39 +165,18 @@ impl Display for TypedValue {
     }
 }
 
-impl From<&CompiledConstant> for TypedValue {
+impl From<&CompiledConstant> for Value {
     fn from(value: &CompiledConstant) -> Self {
         match value {
-            CompiledConstant::Integer(i) => TypedValue {
-                value: Value::Integer(*i),
-                tpe: Type::Integer,
-            },
-            CompiledConstant::String(s) => TypedValue {
-                value: Value::String(s.clone()),
-                tpe: Type::String,
-            },
-            CompiledConstant::Boolean(b) => TypedValue {
-                value: Value::Boolean(*b),
-                tpe: Type::Boolean,
-            },
-            CompiledConstant::IPAddress(ip) => TypedValue {
-                value: Value::IPAddress(*ip),
-                tpe: Type::IPAddress,
-            },
+            CompiledConstant::Integer(i) => Value::Integer(*i),
+            CompiledConstant::String(s) => Value::String(s.clone()),
+            CompiledConstant::Boolean(b) => Value::Boolean(*b),
+            CompiledConstant::IPAddress(ip) => Value::IPAddress(*ip),
         }
     }
 }
 
-impl From<&Value> for TypedValue {
-    fn from(value: &Value) -> Self {
-        TypedValue {
-            value: value.clone(),
-            tpe: value.into(),
-        }
-    }
-}
-
-impl TryFrom<&http::Request<Vec<u8>>> for Scope<TypedValue> {
+impl TryFrom<&http::Request<Vec<u8>>> for Scope<Value> {
     type Error = io::Error;
     fn try_from(value: &http::Request<Vec<u8>>) -> Result<Self, Self::Error> {
         let ht = mel_header_type_from_req(value);
@@ -209,7 +184,7 @@ impl TryFrom<&http::Request<Vec<u8>>> for Scope<TypedValue> {
         let reqt = mel_req_type(ht.clone(), urit.clone());
 
         // Set up the built-in variables for interpreting.
-        let mut value_scope = Scope::<TypedValue>::default();
+        let mut value_scope = Scope::<Value>::default();
 
         let mut reqv = StructValue::new(reqt.clone());
 
@@ -219,10 +194,7 @@ impl TryFrom<&http::Request<Vec<u8>>> for Scope<TypedValue> {
             if let Ok(x) = header.1.to_str() {
                 hv.insert_field(
                     &header.0.to_string().replace("-", "_").to_lowercase(),
-                    TypedValue {
-                        value: Value::String(x.to_string()),
-                        tpe: Type::String,
-                    },
+                    Value::String(x.to_string()),
                 )
                 .expect("header field value is mistyped");
             }
@@ -230,90 +202,48 @@ impl TryFrom<&http::Request<Vec<u8>>> for Scope<TypedValue> {
 
         let mut uriv = StructValue::new(urit.clone());
 
-        uriv.insert_field(
-            "path",
-            TypedValue {
-                value: Value::String(value.uri().path().to_string()),
-                tpe: Type::String,
-            },
-        )
-        .expect("path field value is mistyped.");
+        uriv.insert_field("path", Value::String(value.uri().path().to_string()))
+            .expect("path field value is mistyped.");
 
         uriv.insert_field(
             "query",
-            TypedValue {
-                value: Value::String(value.uri().query().unwrap_or_default().to_string()),
-                tpe: Type::String,
-            },
+            Value::String(value.uri().query().unwrap_or_default().to_string()),
         )
         .expect("query field value is mistyped.");
 
-        reqv.insert_field(
-            "h",
-            TypedValue {
-                value: Value::Struct(hv),
-                tpe: Type::Struct(ht.clone()),
-            },
-        )
-        .expect("h field value is mistyped.");
+        reqv.insert_field("h", Value::Struct(hv))
+            .expect("h field value is mistyped.");
 
-        reqv.insert_field(
-            "uri",
-            TypedValue {
-                value: Value::Struct(uriv),
-                tpe: Type::Struct(urit.clone()),
-            },
-        )
-        .expect("uri field value is mistyped.");
+        reqv.insert_field("uri", Value::Struct(uriv))
+            .expect("uri field value is mistyped.");
 
-        reqv.insert_field(
-            "method",
-            TypedValue {
-                value: Value::String(value.method().to_string()),
-                tpe: Type::String,
-            },
-        )
-        .expect("method field value is mistyped.");
+        reqv.insert_field("method", Value::String(value.method().to_string()))
+            .expect("method field value is mistyped.");
 
         reqv.insert_field(
             "scheme",
-            TypedValue {
-                value: Value::String(value.uri().scheme().expect("Missing scheme").to_string()),
-                tpe: Type::String,
-            },
+            Value::String(value.uri().scheme().expect("Missing scheme").to_string()),
         )
         .expect("Header field value is mistyped.");
 
-        value_scope = value_scope.insert(
-            "req",
-            TypedValue {
-                value: Value::Struct(reqv),
-                tpe: Type::Struct(reqt),
-            },
-        );
+        value_scope = value_scope.insert("req", Value::Struct(reqv));
 
         Ok(value_scope)
     }
 }
 
-pub fn mel_empty_var_value() -> TypedValue {
+pub fn mel_empty_var_value() -> Value {
     let vart = mel_empty_var_type();
 
-    TypedValue {
-        value: Value::Struct(StructValue {
-            fields: Default::default(),
-            tpe: vart.clone(),
-        }),
-        tpe: Type::Struct(vart),
-    }
+    Value::Struct(StructValue {
+        fields: Default::default(),
+        tpe: vart.clone(),
+    })
 }
 
-pub fn mel_var_value_from_type(tpe: Struct) -> TypedValue {
-    TypedValue {
-        value: Value::Struct(StructValue {
-            fields: Default::default(),
-            tpe: tpe.clone(),
-        }),
-        tpe: Type::Struct(tpe),
-    }
+pub fn mel_var_value_from_type(tpe: Struct) -> Value {
+    Value::Struct(StructValue {
+        fields: Default::default(),
+        tpe: tpe.clone(),
+    })
 }

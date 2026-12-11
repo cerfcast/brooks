@@ -29,7 +29,7 @@ mod interpreter_tests {
                 error::{BuiltinInterpError, InterpAssertion, InterpError},
                 interpret::{MelInterp, MelInterpContext},
                 values::{
-                    StructValue, TypedValue,
+                    StructValue,
                     Value::{self, Struct},
                 },
             },
@@ -73,13 +73,7 @@ mod interpreter_tests {
             .visit(&expr, &visitor, context)
             .expect("Could not interpret");
 
-        assert_matches!(
-            result.val,
-            Some(TypedValue {
-                value: Value::Boolean(false),
-                tpe: Type::Boolean
-            })
-        );
+        assert_matches!(result.val, Some(Value::Boolean(false)));
     }
 
     #[test]
@@ -111,13 +105,7 @@ mod interpreter_tests {
             .visit(&expr, &visitor, context)
             .expect("Could not interpret");
 
-        assert_matches!(
-            result.val,
-            Some(TypedValue {
-                value: Value::Boolean(true),
-                tpe: Type::Boolean
-            })
-        );
+        assert_matches!(result.val, Some(Value::Boolean(true)));
     }
 
     #[test]
@@ -149,13 +137,7 @@ mod interpreter_tests {
             .visit(&expr, &visitor, context)
             .expect("Could not interpret");
 
-        assert_matches!(
-            result.val,
-            Some(TypedValue {
-                value: Value::Boolean(false),
-                tpe: Type::Boolean
-            })
-        );
+        assert_matches!(result.val, Some(Value::Boolean(false)));
     }
 
     #[test]
@@ -197,32 +179,16 @@ mod interpreter_tests {
         let visitor = MelInterp {};
         let context = MelInterpContext::default();
 
-        let tv_scopes = Scopes::<TypedValue>::default();
+        let tv_scopes = Scopes::<Value>::default();
 
-        let tv_scopes = tv_scopes.insert(
-            &b.name(),
-            TypedValue {
-                value: Value::Function(Arc::new(b.clone())),
-                tpe: Function(
-                    b.name(),
-                    b.return_type_calculator(),
-                    b.params_type_checker(),
-                ),
-            },
-        );
+        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
         let context = context.update_scopes(&tv_scopes);
 
         let result = driver
             .visit(&expr, &visitor, context)
             .expect("Could not interpret");
 
-        assert_matches!(
-            result.val,
-            Some(TypedValue {
-                value: Value::Boolean(true),
-                tpe: Type::Boolean
-            })
-        );
+        assert_matches!(result.val, Some(Value::Boolean(true)));
     }
 
     #[test]
@@ -264,31 +230,15 @@ mod interpreter_tests {
         let visitor = MelInterp {};
         let context = MelInterpContext::default();
 
-        let tv_scopes = Scopes::<TypedValue>::default();
-        let tv_scopes = tv_scopes.insert(
-            &b.name(),
-            TypedValue {
-                value: Value::Function(Arc::new(b.clone())),
-                tpe: Function(
-                    b.name(),
-                    b.return_type_calculator(),
-                    b.params_type_checker(),
-                ),
-            },
-        );
+        let tv_scopes = Scopes::<Value>::default();
+        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
         let context = context.update_scopes(&tv_scopes);
 
         let result = driver
             .visit(&expr, &visitor, context)
             .expect("Could not interpret");
 
-        assert_matches!(
-            result.val,
-            Some(TypedValue {
-                value: Value::Boolean(false),
-                tpe: Type::Boolean
-            })
-        );
+        assert_matches!(result.val, Some(Value::Boolean(false)));
     }
 
     #[test]
@@ -330,18 +280,8 @@ mod interpreter_tests {
         let visitor = MelInterp {};
         let context = MelInterpContext::default();
 
-        let tv_scopes = Scopes::<TypedValue>::default();
-        let tv_scopes = tv_scopes.insert(
-            &b.name(),
-            TypedValue {
-                value: Value::Function(Arc::new(b.clone())),
-                tpe: Function(
-                    b.name(),
-                    b.return_type_calculator(),
-                    b.params_type_checker(),
-                ),
-            },
-        );
+        let tv_scopes = Scopes::<Value>::default();
+        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
         let context = context.update_scopes(&tv_scopes);
 
         let result = driver
@@ -349,11 +289,7 @@ mod interpreter_tests {
             .expect("Could not interpret");
 
         assert_matches!(
-            result.val,
-            Some(TypedValue {
-                value: Value::String(s),
-                tpe: Type::String
-            }) if s == "two"
+            result.val, Some(Value::String(s)) if s == "two"
         );
     }
 
@@ -396,18 +332,8 @@ mod interpreter_tests {
         let visitor = MelInterp {};
         let context = MelInterpContext::default();
 
-        let tv_scopes = Scopes::<TypedValue>::default();
-        let tv_scopes = tv_scopes.insert(
-            &b.name(),
-            TypedValue {
-                value: Value::Function(Arc::new(b.clone())),
-                tpe: Function(
-                    b.name(),
-                    b.return_type_calculator(),
-                    b.params_type_checker(),
-                ),
-            },
-        );
+        let tv_scopes = Scopes::<Value>::default();
+        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
         let context = context.update_scopes(&tv_scopes);
 
         let result = driver
@@ -463,18 +389,8 @@ mod interpreter_tests {
         let visitor = MelInterp {};
         let context = MelInterpContext::default();
 
-        let tv_scopes = Scopes::<TypedValue>::default();
-        let tv_scopes = tv_scopes.insert(
-            &b.name(),
-            TypedValue {
-                value: Value::Function(Arc::new(b.clone())),
-                tpe: Function(
-                    b.name(),
-                    b.return_type_calculator(),
-                    b.params_type_checker(),
-                ),
-            },
-        );
+        let tv_scopes = Scopes::<Value>::default();
+        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
         let context = context.update_scopes(&tv_scopes);
 
         let result = driver
@@ -483,10 +399,7 @@ mod interpreter_tests {
 
         assert_matches!(
             result.val,
-            Some(TypedValue {
-                value: Value::String(s),
-                tpe: Type::String
-            }) if s == "one/two/three"
+            Some(Value::String(s)) if s == "one/two/three"
         );
     }
 
@@ -529,18 +442,8 @@ mod interpreter_tests {
         let visitor = MelInterp {};
         let context = MelInterpContext::default();
 
-        let tv_scopes = Scopes::<TypedValue>::default();
-        let tv_scopes = tv_scopes.insert(
-            &b.name(),
-            TypedValue {
-                value: Value::Function(Arc::new(b.clone())),
-                tpe: Function(
-                    b.name(),
-                    b.return_type_calculator(),
-                    b.params_type_checker(),
-                ),
-            },
-        );
+        let tv_scopes = Scopes::<Value>::default();
+        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
         let context = context.update_scopes(&tv_scopes);
 
         let result = driver
@@ -549,10 +452,7 @@ mod interpreter_tests {
 
         assert_matches!(
             result.val,
-            Some(TypedValue {
-                value: Value::String(s),
-                tpe: Type::String
-            }) if s == "two/three"
+            Some(Value::String(s)) if s == "two/three"
         );
     }
 
@@ -595,18 +495,8 @@ mod interpreter_tests {
         let visitor = MelInterp {};
         let context = MelInterpContext::default();
 
-        let tv_scopes = Scopes::<TypedValue>::default();
-        let tv_scopes = tv_scopes.insert(
-            &b.name(),
-            TypedValue {
-                value: Value::Function(Arc::new(b.clone())),
-                tpe: Function(
-                    b.name(),
-                    b.return_type_calculator(),
-                    b.params_type_checker(),
-                ),
-            },
-        );
+        let tv_scopes = Scopes::<Value>::default();
+        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
         let context = context.update_scopes(&tv_scopes);
 
         let result = driver
@@ -615,10 +505,7 @@ mod interpreter_tests {
 
         assert_matches!(
             result.val,
-            Some(TypedValue {
-                value: Value::String(s),
-                tpe: Type::String
-            }) if s == "three"
+            Some(Value::String(s)) if s == "three"
         );
     }
 
@@ -661,18 +548,8 @@ mod interpreter_tests {
         let visitor = MelInterp {};
         let context = MelInterpContext::default();
 
-        let tv_scopes = Scopes::<TypedValue>::default();
-        let tv_scopes = tv_scopes.insert(
-            &b.name(),
-            TypedValue {
-                value: Value::Function(Arc::new(b.clone())),
-                tpe: Function(
-                    b.name(),
-                    b.return_type_calculator(),
-                    b.params_type_checker(),
-                ),
-            },
-        );
+        let tv_scopes = Scopes::<Value>::default();
+        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
         let context = context.update_scopes(&tv_scopes);
 
         let result = driver
@@ -728,18 +605,8 @@ mod interpreter_tests {
         let visitor = MelInterp {};
         let context = MelInterpContext::default();
 
-        let tv_scopes = Scopes::<TypedValue>::default();
-        let tv_scopes = tv_scopes.insert(
-            &b.name(),
-            TypedValue {
-                value: Value::Function(Arc::new(b.clone())),
-                tpe: Function(
-                    b.name(),
-                    b.return_type_calculator(),
-                    b.params_type_checker(),
-                ),
-            },
-        );
+        let tv_scopes = Scopes::<Value>::default();
+        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
         let context = context.update_scopes(&tv_scopes);
 
         let result = driver
@@ -748,10 +615,7 @@ mod interpreter_tests {
 
         assert_matches!(
             result.val,
-            Some(TypedValue {
-                value: Value::String(s),
-                tpe: Type::String
-            }) if s == "tingable"
+            Some(Value::String(s)) if s == "tingable"
         );
     }
 
@@ -794,18 +658,8 @@ mod interpreter_tests {
         let visitor = MelInterp {};
         let context = MelInterpContext::default();
 
-        let tv_scopes = Scopes::<TypedValue>::default();
-        let tv_scopes = tv_scopes.insert(
-            &b.name(),
-            TypedValue {
-                value: Value::Function(Arc::new(b.clone())),
-                tpe: Function(
-                    b.name(),
-                    b.return_type_calculator(),
-                    b.params_type_checker(),
-                ),
-            },
-        );
+        let tv_scopes = Scopes::<Value>::default();
+        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
         let context = context.update_scopes(&tv_scopes);
 
         let result = driver
@@ -814,10 +668,8 @@ mod interpreter_tests {
 
         assert_matches!(
             result.val,
-            Some(TypedValue {
-                value: Value::String(s),
-                tpe: Type::String
-            }) if s.is_empty()
+            Some( Value::String(s),
+            ) if s.is_empty()
         );
     }
 
@@ -860,18 +712,8 @@ mod interpreter_tests {
         let visitor = MelInterp {};
         let context = MelInterpContext::default();
 
-        let tv_scopes = Scopes::<TypedValue>::default();
-        let tv_scopes = tv_scopes.insert(
-            &b.name(),
-            TypedValue {
-                value: Value::Function(Arc::new(b.clone())),
-                tpe: Function(
-                    b.name(),
-                    b.return_type_calculator(),
-                    b.params_type_checker(),
-                ),
-            },
-        );
+        let tv_scopes = Scopes::<Value>::default();
+        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
         let context = context.update_scopes(&tv_scopes);
 
         let result = driver
@@ -927,18 +769,8 @@ mod interpreter_tests {
         let visitor = MelInterp {};
         let context = MelInterpContext::default();
 
-        let tv_scopes = Scopes::<TypedValue>::default();
-        let tv_scopes = tv_scopes.insert(
-            &b.name(),
-            TypedValue {
-                value: Value::Function(Arc::new(b.clone())),
-                tpe: Function(
-                    b.name(),
-                    b.return_type_calculator(),
-                    b.params_type_checker(),
-                ),
-            },
-        );
+        let tv_scopes = Scopes::<Value>::default();
+        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
         let context = context.update_scopes(&tv_scopes);
 
         let result = driver
@@ -947,10 +779,8 @@ mod interpreter_tests {
 
         assert_matches!(
             result.val,
-            Some(TypedValue {
-                value: Value::String(s),
-                tpe: Type::String
-            }) if s == "tesREPLACE"
+            Some( Value::String(s),
+            ) if s == "tesREPLACE"
         );
     }
 
@@ -993,18 +823,8 @@ mod interpreter_tests {
         let visitor = MelInterp {};
         let context = MelInterpContext::default();
 
-        let tv_scopes = Scopes::<TypedValue>::default();
-        let tv_scopes = tv_scopes.insert(
-            &b.name(),
-            TypedValue {
-                value: Value::Function(Arc::new(b.clone())),
-                tpe: Function(
-                    b.name(),
-                    b.return_type_calculator(),
-                    b.params_type_checker(),
-                ),
-            },
-        );
+        let tv_scopes = Scopes::<Value>::default();
+        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
         let context = context.update_scopes(&tv_scopes);
 
         let result = driver
@@ -1013,10 +833,8 @@ mod interpreter_tests {
 
         assert_matches!(
             result.val,
-            Some(TypedValue {
-                value: Value::String(s),
-                tpe: Type::String
-            }) if s == "testingable"
+            Some(Value::String(s),
+            ) if s == "testingable"
         );
     }
 
@@ -1059,18 +877,8 @@ mod interpreter_tests {
         let visitor = MelInterp {};
         let context = MelInterpContext::default();
 
-        let tv_scopes = Scopes::<TypedValue>::default();
-        let tv_scopes = tv_scopes.insert(
-            &b.name(),
-            TypedValue {
-                value: Value::Function(Arc::new(b.clone())),
-                tpe: Function(
-                    b.name(),
-                    b.return_type_calculator(),
-                    b.params_type_checker(),
-                ),
-            },
-        );
+        let tv_scopes = Scopes::<Value>::default();
+        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
         let context = context.update_scopes(&tv_scopes);
 
         let result = driver
@@ -1126,18 +934,8 @@ mod interpreter_tests {
         let visitor = MelInterp {};
         let context = MelInterpContext::default();
 
-        let tv_scopes = Scopes::<TypedValue>::default();
-        let tv_scopes = tv_scopes.insert(
-            &b.name(),
-            TypedValue {
-                value: Value::Function(Arc::new(b.clone())),
-                tpe: Function(
-                    b.name(),
-                    b.return_type_calculator(),
-                    b.params_type_checker(),
-                ),
-            },
-        );
+        let tv_scopes = Scopes::<Value>::default();
+        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
         let context = context.update_scopes(&tv_scopes);
 
         let result = driver
@@ -1146,10 +944,8 @@ mod interpreter_tests {
 
         assert_matches!(
             result.val,
-            Some(TypedValue {
-                value: Value::String(s),
-                tpe: Type::String
-            }) if s == "a=b&c&d=e"
+            Some( Value::String(s),
+            ) if s == "a=b&c&d=e"
         );
     }
 
@@ -1192,18 +988,8 @@ mod interpreter_tests {
         let visitor = MelInterp {};
         let context = MelInterpContext::default();
 
-        let tv_scopes = Scopes::<TypedValue>::default();
-        let tv_scopes = tv_scopes.insert(
-            &b.name(),
-            TypedValue {
-                value: Value::Function(Arc::new(b.clone())),
-                tpe: Function(
-                    b.name(),
-                    b.return_type_calculator(),
-                    b.params_type_checker(),
-                ),
-            },
-        );
+        let tv_scopes = Scopes::<Value>::default();
+        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
         let context = context.update_scopes(&tv_scopes);
 
         let result = driver
@@ -1212,10 +998,8 @@ mod interpreter_tests {
 
         assert_matches!(
             result.val,
-            Some(TypedValue {
-                value: Value::String(s),
-                tpe: Type::String
-            }) if s == "a=b&c=xx&d=dee"
+            Some( Value::String(s),
+            ) if s == "a=b&c=xx&d=dee"
         );
     }
 
@@ -1258,18 +1042,8 @@ mod interpreter_tests {
         let visitor = MelInterp {};
         let context = MelInterpContext::default();
 
-        let tv_scopes = Scopes::<TypedValue>::default();
-        let tv_scopes = tv_scopes.insert(
-            &b.name(),
-            TypedValue {
-                value: Value::Function(Arc::new(b.clone())),
-                tpe: Function(
-                    b.name(),
-                    b.return_type_calculator(),
-                    b.params_type_checker(),
-                ),
-            },
-        );
+        let tv_scopes = Scopes::<Value>::default();
+        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
         let context = context.update_scopes(&tv_scopes);
 
         let result = driver
@@ -1278,10 +1052,8 @@ mod interpreter_tests {
 
         assert_matches!(
             result.val,
-            Some(TypedValue {
-                value: Value::String(s),
-                tpe: Type::String
-            }) if s == "a&c&d=dee"
+            Some( Value::String(s),
+            ) if s == "a&c&d=dee"
         );
     }
 
@@ -1324,18 +1096,8 @@ mod interpreter_tests {
         let visitor = MelInterp {};
         let context = MelInterpContext::default();
 
-        let tv_scopes = Scopes::<TypedValue>::default();
-        let tv_scopes = tv_scopes.insert(
-            &b.name(),
-            TypedValue {
-                value: Value::Function(Arc::new(b.clone())),
-                tpe: Function(
-                    b.name(),
-                    b.return_type_calculator(),
-                    b.params_type_checker(),
-                ),
-            },
-        );
+        let tv_scopes = Scopes::<Value>::default();
+        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
         let context = context.update_scopes(&tv_scopes);
 
         let result = driver
@@ -1344,10 +1106,9 @@ mod interpreter_tests {
 
         assert_matches!(
             result.val,
-            Some(TypedValue {
-                value: Value::String(s),
-                tpe: Type::String
-            }) if s == "a=b&c&d=d&e=eee&f=ffff"
+            Some(
+                Value::String(s),
+            ) if s == "a=b&c&d=d&e=eee&f=ffff"
         );
     }
 
@@ -1390,18 +1151,8 @@ mod interpreter_tests {
         let visitor = MelInterp {};
         let context = MelInterpContext::default();
 
-        let tv_scopes = Scopes::<TypedValue>::default();
-        let tv_scopes = tv_scopes.insert(
-            &b.name(),
-            TypedValue {
-                value: Value::Function(Arc::new(b.clone())),
-                tpe: Function(
-                    b.name(),
-                    b.return_type_calculator(),
-                    b.params_type_checker(),
-                ),
-            },
-        );
+        let tv_scopes = Scopes::<Value>::default();
+        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
         let context = context.update_scopes(&tv_scopes);
 
         let result = driver
@@ -1410,10 +1161,8 @@ mod interpreter_tests {
 
         assert_matches!(
             result.val,
-            Some(TypedValue {
-                value: Value::String(s),
-                tpe: Type::String
-            }) if s == "a=aa&c=cc&d=d"
+            Some( Value::String(s),
+           ) if s == "a=aa&c=cc&d=d"
         );
     }
 
@@ -1456,18 +1205,8 @@ mod interpreter_tests {
         let visitor = MelInterp {};
         let context = MelInterpContext::default();
 
-        let tv_scopes = Scopes::<TypedValue>::default();
-        let tv_scopes = tv_scopes.insert(
-            &b.name(),
-            TypedValue {
-                value: Value::Function(Arc::new(b.clone())),
-                tpe: Function(
-                    b.name(),
-                    b.return_type_calculator(),
-                    b.params_type_checker(),
-                ),
-            },
-        );
+        let tv_scopes = Scopes::<Value>::default();
+        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
         let context = context.update_scopes(&tv_scopes);
 
         let result = driver
@@ -1476,10 +1215,8 @@ mod interpreter_tests {
 
         assert_matches!(
             result.val,
-            Some(TypedValue {
-                value: Value::String(s),
-                tpe: Type::String
-            }) if s == "c&d=d"
+            Some( Value::String(s),
+            ) if s == "c&d=d"
         );
     }
 
@@ -1522,18 +1259,8 @@ mod interpreter_tests {
         let visitor = MelInterp {};
         let context = MelInterpContext::default();
 
-        let tv_scopes = Scopes::<TypedValue>::default();
-        let tv_scopes = tv_scopes.insert(
-            &b.name(),
-            TypedValue {
-                value: Value::Function(Arc::new(b.clone())),
-                tpe: Function(
-                    b.name(),
-                    b.return_type_calculator(),
-                    b.params_type_checker(),
-                ),
-            },
-        );
+        let tv_scopes = Scopes::<Value>::default();
+        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
         let context = context.update_scopes(&tv_scopes);
 
         let result = driver
@@ -1542,10 +1269,8 @@ mod interpreter_tests {
 
         assert_matches!(
             result.val,
-            Some(TypedValue {
-                value: Value::String(s),
-                tpe: Type::String
-            }) if s == "a=b&d=d"
+            Some( Value::String(s),
+            ) if s == "a=b&d=d"
         );
     }
 
@@ -1588,18 +1313,8 @@ mod interpreter_tests {
         let visitor = MelInterp {};
         let context = MelInterpContext::default();
 
-        let tv_scopes = Scopes::<TypedValue>::default();
-        let tv_scopes = tv_scopes.insert(
-            &b.name(),
-            TypedValue {
-                value: Value::Function(Arc::new(b.clone())),
-                tpe: Function(
-                    b.name(),
-                    b.return_type_calculator(),
-                    b.params_type_checker(),
-                ),
-            },
-        );
+        let tv_scopes = Scopes::<Value>::default();
+        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
         let context = context.update_scopes(&tv_scopes);
 
         let result = driver
@@ -1608,10 +1323,9 @@ mod interpreter_tests {
 
         assert_matches!(
             result.val,
-            Some(TypedValue {
-                value: Value::String(s),
-                tpe: Type::String
-            }) if s == "a=b&c&d=d"
+            Some(
+                Value::String(s),
+            ) if s == "a=b&c&d=d"
         );
     }
 
@@ -1654,18 +1368,8 @@ mod interpreter_tests {
         let visitor = MelInterp {};
         let context = MelInterpContext::default();
 
-        let tv_scopes = Scopes::<TypedValue>::default();
-        let tv_scopes = tv_scopes.insert(
-            &b.name(),
-            TypedValue {
-                value: Value::Function(Arc::new(b.clone())),
-                tpe: Function(
-                    b.name(),
-                    b.return_type_calculator(),
-                    b.params_type_checker(),
-                ),
-            },
-        );
+        let tv_scopes = Scopes::<Value>::default();
+        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
         let context = context.update_scopes(&tv_scopes);
 
         let result = driver
@@ -1674,10 +1378,8 @@ mod interpreter_tests {
 
         assert_matches!(
             result.val,
-            Some(TypedValue {
-                value: Value::String(s),
-                tpe: Type::String
-            }) if s == "d=d"
+            Some(Value::String(s),
+            ) if s == "d=d"
         );
     }
 
@@ -1720,18 +1422,8 @@ mod interpreter_tests {
         let visitor = MelInterp {};
         let context = MelInterpContext::default();
 
-        let tv_scopes = Scopes::<TypedValue>::default();
-        let tv_scopes = tv_scopes.insert(
-            &b.name(),
-            TypedValue {
-                value: Value::Function(Arc::new(b.clone())),
-                tpe: Function(
-                    b.name(),
-                    b.return_type_calculator(),
-                    b.params_type_checker(),
-                ),
-            },
-        );
+        let tv_scopes = Scopes::<Value>::default();
+        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
         let context = context.update_scopes(&tv_scopes);
 
         let result = driver
@@ -1740,10 +1432,8 @@ mod interpreter_tests {
 
         assert_matches!(
             result.val,
-            Some(TypedValue {
-                value: Value::String(s),
-                tpe: Type::String
-            }) if s == "d=d"
+            Some( Value::String(s),
+            ) if s == "d=d"
         );
     }
 
@@ -1786,18 +1476,8 @@ mod interpreter_tests {
         let visitor = MelInterp {};
         let context = MelInterpContext::default();
 
-        let tv_scopes = Scopes::<TypedValue>::default();
-        let tv_scopes = tv_scopes.insert(
-            &b.name(),
-            TypedValue {
-                value: Value::Function(Arc::new(b.clone())),
-                tpe: Function(
-                    b.name(),
-                    b.return_type_calculator(),
-                    b.params_type_checker(),
-                ),
-            },
-        );
+        let tv_scopes = Scopes::<Value>::default();
+        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
         let context = context.update_scopes(&tv_scopes);
 
         let result = driver
@@ -1806,10 +1486,8 @@ mod interpreter_tests {
 
         assert_matches!(
             result.val,
-            Some(TypedValue {
-                value: Value::String(s),
-                tpe: Type::String
-            }) if s.is_empty()
+            Some( Value::String(s),
+            ) if s.is_empty()
         );
     }
 
@@ -1852,18 +1530,8 @@ mod interpreter_tests {
         let visitor = MelInterp {};
         let context = MelInterpContext::default();
 
-        let tv_scopes = Scopes::<TypedValue>::default();
-        let tv_scopes = tv_scopes.insert(
-            &b.name(),
-            TypedValue {
-                value: Value::Function(Arc::new(b.clone())),
-                tpe: Function(
-                    b.name(),
-                    b.return_type_calculator(),
-                    b.params_type_checker(),
-                ),
-            },
-        );
+        let tv_scopes = Scopes::<Value>::default();
+        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
         let context = context.update_scopes(&tv_scopes);
 
         let result = driver
@@ -1872,10 +1540,8 @@ mod interpreter_tests {
 
         assert_matches!(
             result.val,
-            Some(TypedValue {
-                value: Value::String(s),
-                tpe: Type::String
-            }) if s == "a=b&c&d=d"
+            Some( Value::String(s),
+            ) if s == "a=b&c&d=d"
         );
     }
 
@@ -1918,18 +1584,8 @@ mod interpreter_tests {
         let visitor = MelInterp {};
         let context = MelInterpContext::default();
 
-        let tv_scopes = Scopes::<TypedValue>::default();
-        let tv_scopes = tv_scopes.insert(
-            &b.name(),
-            TypedValue {
-                value: Value::Function(Arc::new(b.clone())),
-                tpe: Function(
-                    b.name(),
-                    b.return_type_calculator(),
-                    b.params_type_checker(),
-                ),
-            },
-        );
+        let tv_scopes = Scopes::<Value>::default();
+        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
         let context = context.update_scopes(&tv_scopes);
 
         let result = driver
@@ -1938,10 +1594,8 @@ mod interpreter_tests {
 
         assert_matches!(
             result.val,
-            Some(TypedValue {
-                value: Value::String(s),
-                tpe: Type::String
-            }) if s == "a=b&d=d"
+            Some( Value::String(s),
+            ) if s == "a=b&d=d"
         );
     }
 
@@ -1984,18 +1638,8 @@ mod interpreter_tests {
         let visitor = MelInterp {};
         let context = MelInterpContext::default();
 
-        let tv_scopes = Scopes::<TypedValue>::default();
-        let tv_scopes = tv_scopes.insert(
-            &b.name(),
-            TypedValue {
-                value: Value::Function(Arc::new(b.clone())),
-                tpe: Function(
-                    b.name(),
-                    b.return_type_calculator(),
-                    b.params_type_checker(),
-                ),
-            },
-        );
+        let tv_scopes = Scopes::<Value>::default();
+        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
         let context = context.update_scopes(&tv_scopes);
 
         let result = driver
@@ -2004,10 +1648,8 @@ mod interpreter_tests {
 
         assert_matches!(
             result.val,
-            Some(TypedValue {
-                value: Value::String(s),
-                tpe: Type::String
-            }) if s.is_empty()
+            Some( Value::String(s),
+            ) if s.is_empty()
         );
     }
 
@@ -2050,18 +1692,8 @@ mod interpreter_tests {
         let visitor = MelInterp {};
         let context = MelInterpContext::default();
 
-        let tv_scopes = Scopes::<TypedValue>::default();
-        let tv_scopes = tv_scopes.insert(
-            &b.name(),
-            TypedValue {
-                value: Value::Function(Arc::new(b.clone())),
-                tpe: Function(
-                    b.name(),
-                    b.return_type_calculator(),
-                    b.params_type_checker(),
-                ),
-            },
-        );
+        let tv_scopes = Scopes::<Value>::default();
+        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
         let context = context.update_scopes(&tv_scopes);
 
         let result = driver
@@ -2070,10 +1702,8 @@ mod interpreter_tests {
 
         assert_matches!(
             result.val,
-            Some(TypedValue {
-                value: Value::String(s),
-                tpe: Type::String
-            }) if s == "ABCD"
+            Some( Value::String(s),
+            ) if s == "ABCD"
         );
     }
 
@@ -2116,18 +1746,8 @@ mod interpreter_tests {
         let visitor = MelInterp {};
         let context = MelInterpContext::default();
 
-        let tv_scopes = Scopes::<TypedValue>::default();
-        let tv_scopes = tv_scopes.insert(
-            &b.name(),
-            TypedValue {
-                value: Value::Function(Arc::new(b.clone())),
-                tpe: Function(
-                    b.name(),
-                    b.return_type_calculator(),
-                    b.params_type_checker(),
-                ),
-            },
-        );
+        let tv_scopes = Scopes::<Value>::default();
+        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
         let context = context.update_scopes(&tv_scopes);
 
         let result = driver
@@ -2136,10 +1756,9 @@ mod interpreter_tests {
 
         assert_matches!(
             result.val,
-            Some(TypedValue {
-                value: Value::String(s),
-                tpe: Type::String
-            }) if s == "abcd"
+            Some(
+                Value::String(s),
+            ) if s == "abcd"
         );
     }
 
@@ -2172,13 +1791,7 @@ mod interpreter_tests {
             .visit(&expr, &visitor, context)
             .expect("Could not interpret");
 
-        assert_matches!(
-            result.val,
-            Some(TypedValue {
-                value: Value::Integer(5),
-                tpe: Type::Integer
-            })
-        );
+        assert_matches!(result.val, Some(Value::Integer(5),));
     }
 
     #[test]
@@ -2210,14 +1823,8 @@ mod interpreter_tests {
         let visitor = MelInterp {};
         let context = MelInterpContext::default();
 
-        let tv_scopes = Scopes::<TypedValue>::default();
-        let tv_scopes = tv_scopes.insert(
-            "a",
-            TypedValue {
-                value: Value::String("Hello".to_string()),
-                tpe: Type::String,
-            },
-        );
+        let tv_scopes = Scopes::<Value>::default();
+        let tv_scopes = tv_scopes.insert("a", Value::String("Hello".to_string()));
         let context = context.update_scopes(&tv_scopes);
 
         let result = driver
@@ -2226,10 +1833,9 @@ mod interpreter_tests {
 
         assert_matches!(
             result.val,
-            Some(TypedValue {
-                value: Value::String(s),
-                tpe: Type::String
-            }) if s == "Hello"
+            Some(
+                Value::String(s),
+            ) if s == "Hello"
         );
     }
 
@@ -2270,23 +1876,13 @@ mod interpreter_tests {
             tpe: reqs.clone(),
         };
 
-        reqsv.fields.insert(
-            "incoming".to_string(),
-            TypedValue {
-                value: Value::String("X-".to_string()),
-                tpe: Type::String,
-            },
-        );
+        reqsv
+            .fields
+            .insert("incoming".to_string(), Value::String("X-".to_string()));
 
-        let tv_scopes = Scopes::<TypedValue>::default();
+        let tv_scopes = Scopes::<Value>::default();
 
-        let tv_scopes = tv_scopes.insert(
-            "req",
-            TypedValue {
-                value: Struct(reqsv),
-                tpe: Type::Struct(reqs),
-            },
-        );
+        let tv_scopes = tv_scopes.insert("req", Struct(reqsv));
         let context = context.update_scopes(&tv_scopes);
 
         let result = driver
@@ -2295,10 +1891,9 @@ mod interpreter_tests {
 
         assert_matches!(
             result.val,
-            Some(TypedValue {
-                value: Value::String(s),
-                tpe: Type::String
-            }) if s == "X-"
+            Some(
+                Value::String(s),
+            ) if s == "X-"
         );
     }
 
@@ -2332,27 +1927,17 @@ mod interpreter_tests {
         let driver = AstVisitorDriver {};
         let visitor = MelInterp {};
         let context = MelInterpContext::default();
-        let tv_scopes = Scopes::<TypedValue>::default();
+        let tv_scopes = Scopes::<Value>::default();
 
         let mut reqsv = StructValue {
             fields: HashMap::new(),
             tpe: reqs.clone(),
         };
 
-        reqsv.fields.insert(
-            "incoming".to_string(),
-            TypedValue {
-                value: Value::String("X-".to_string()),
-                tpe: Type::String,
-            },
-        );
-        let tv_scopes = tv_scopes.insert(
-            "req",
-            TypedValue {
-                value: Struct(reqsv),
-                tpe: Type::Struct(reqs),
-            },
-        );
+        reqsv
+            .fields
+            .insert("incoming".to_string(), Value::String("X-".to_string()));
+        let tv_scopes = tv_scopes.insert("req", Struct(reqsv));
         let context = context.update_scopes(&tv_scopes);
 
         let result = driver
@@ -2381,7 +1966,7 @@ mod interpreter_logger_tests {
             interpreter::{
                 interpret::{MelInterp, MelInterpContext},
                 values::{
-                    StructValue, TypedValue,
+                    StructValue,
                     Value::{self, Struct},
                 },
             },
@@ -2472,28 +2057,18 @@ mod interpreter_logger_tests {
 
         let context = context.update_log(log);
 
-        let tv_scopes = Scopes::<TypedValue>::default();
+        let tv_scopes = Scopes::<Value>::default();
 
         let mut reqsv = StructValue {
             fields: HashMap::new(),
             tpe: reqs.clone(),
         };
 
-        reqsv.fields.insert(
-            "incoming".to_string(),
-            TypedValue {
-                value: Value::Boolean(true),
-                tpe: Type::Boolean,
-            },
-        );
+        reqsv
+            .fields
+            .insert("incoming".to_string(), Value::Boolean(true));
 
-        let tv_scopes = tv_scopes.insert(
-            "req",
-            TypedValue {
-                value: Struct(reqsv),
-                tpe: Type::Struct(reqs),
-            },
-        );
+        let tv_scopes = tv_scopes.insert("req", Struct(reqsv));
         let context = context.update_scopes(&tv_scopes);
 
         let result = driver
@@ -2519,7 +2094,7 @@ mod interpreter_value_tests {
     use crate::mel::{
         interpreter::{
             error::InterpError,
-            values::{StructValue, TypedValue, Value},
+            values::{StructValue, Value},
         },
         types::{Struct, Type},
     };
@@ -2532,16 +2107,7 @@ mod interpreter_value_tests {
 
         let mut sv = StructValue::new(st);
 
-        assert_matches!(
-            sv.insert_field(
-                "field1",
-                TypedValue {
-                    value: Value::Integer(5),
-                    tpe: Type::Integer,
-                },
-            ),
-            Ok(_),
-        )
+        assert_matches!(sv.insert_field("field1", Value::Integer(5),), Ok(_),)
     }
 
     #[test]
@@ -2553,13 +2119,7 @@ mod interpreter_value_tests {
         let mut sv = StructValue::new(st);
 
         let result = sv
-            .insert_field(
-                "field1",
-                TypedValue {
-                    value: Value::Boolean(false),
-                    tpe: Type::Boolean,
-                },
-            )
+            .insert_field("field1", Value::Boolean(false))
             .expect_err("Could insert mistyped value into field");
 
         assert_matches!(
@@ -2580,14 +2140,9 @@ mod builtin_conversion_function_interpreter_tests {
         interpreter::{
             builtins::BuiltinFunctionInterpreter,
             error::BuiltinInterpError,
-            values::{
-                TypedValue,
-                Value::{self, ArgumentList},
-            },
+            values::Value::{self, ArgumentList},
         },
-        types::{
-            BooleanBuiltin, IntegerBuiltin, RealBuiltin, StringBuiltin, Type, UnsignedBuiltin,
-        },
+        types::{BooleanBuiltin, IntegerBuiltin, RealBuiltin, StringBuiltin, UnsignedBuiltin},
     };
 
     macro_rules! builtin_conversion_function_extended_test {
@@ -2601,17 +2156,13 @@ mod builtin_conversion_function_interpreter_tests {
     macro_rules! builtin_conversion_function_simple_test {
         ($interp:expr, $input_type:tt, $input:expr, $output_type:tt, $output:pat $(, $condition:expr)?) => {
             let interpreter = $interp;
-            let arg_values = ArgumentList(vec![TypedValue {
-                value: Value::$input_type($input),
-                tpe: Type::$input_type,
-            }]);
+            let arg_values = ArgumentList(vec![Value::$input_type($input),
+            ]);
 
             assert_matches!(
                 interpreter.interpw(arg_values),
-                Ok(TypedValue {
-                    value: Value::$output_type($output),
-                    tpe: Type::$output_type,
-                }) $(if $condition)?
+                Ok(Value::$output_type($output),
+                ) $(if $condition)?
             );
         };
     }
@@ -2621,14 +2172,8 @@ mod builtin_conversion_function_interpreter_tests {
         let bb = BooleanBuiltin {};
 
         let arg_values = ArgumentList(vec![
-            TypedValue {
-                value: Value::String("5".to_string()),
-                tpe: Type::String,
-            },
-            TypedValue {
-                value: Value::String("5".to_string()),
-                tpe: Type::String,
-            },
+            Value::String("5".to_string()),
+            Value::String("5".to_string()),
         ]);
 
         assert_matches!(
@@ -2666,14 +2211,8 @@ mod builtin_conversion_function_interpreter_tests {
         let ib = IntegerBuiltin {};
 
         let arg_values = ArgumentList(vec![
-            TypedValue {
-                value: Value::String("5".to_string()),
-                tpe: Type::String,
-            },
-            TypedValue {
-                value: Value::String("5".to_string()),
-                tpe: Type::String,
-            },
+            Value::String("5".to_string()),
+            Value::String("5".to_string()),
         ]);
 
         assert_matches!(
@@ -2700,14 +2239,8 @@ mod builtin_conversion_function_interpreter_tests {
 
         builtin_conversion_function_extended_test!(
             IntegerBuiltin {},
-            TypedValue {
-                value: Value::String("abc".to_string()),
-                tpe: Type::String,
-            },
-            TypedValue {
-                value: Value::Nil,
-                tpe: Type::Nil,
-            }
+            Value::String("abc".to_string()),
+            Value::Nil
         );
 
         builtin_conversion_function_simple_test!(IntegerBuiltin {}, Real, 5.5, Integer, 5);
@@ -2722,14 +2255,8 @@ mod builtin_conversion_function_interpreter_tests {
         let ib = StringBuiltin {};
 
         let arg_values = ArgumentList(vec![
-            TypedValue {
-                value: Value::String("5".to_string()),
-                tpe: Type::String,
-            },
-            TypedValue {
-                value: Value::String("5".to_string()),
-                tpe: Type::String,
-            },
+            Value::String("5".to_string()),
+            Value::String("5".to_string()),
         ]);
 
         assert_matches!(
@@ -2796,14 +2323,8 @@ mod builtin_conversion_function_interpreter_tests {
         let ib = UnsignedBuiltin {};
 
         let arg_values = ArgumentList(vec![
-            TypedValue {
-                value: Value::String("5".to_string()),
-                tpe: Type::String,
-            },
-            TypedValue {
-                value: Value::String("5".to_string()),
-                tpe: Type::String,
-            },
+            Value::String("5".to_string()),
+            Value::String("5".to_string()),
         ]);
 
         assert_matches!(
@@ -2830,38 +2351,20 @@ mod builtin_conversion_function_interpreter_tests {
 
         builtin_conversion_function_extended_test!(
             UnsignedBuiltin {},
-            TypedValue {
-                value: Value::String("x05".to_string()),
-                tpe: Type::String,
-            },
-            TypedValue {
-                value: Value::Nil,
-                tpe: Type::Nil,
-            }
+            Value::String("x05".to_string()),
+            Value::Nil
         );
 
         builtin_conversion_function_extended_test!(
             UnsignedBuiltin {},
-            TypedValue {
-                value: Value::String("-505".to_string()),
-                tpe: Type::String,
-            },
-            TypedValue {
-                value: Value::Nil,
-                tpe: Type::Nil,
-            }
+            Value::String("-505".to_string()),
+            Value::Nil
         );
 
         builtin_conversion_function_extended_test!(
             UnsignedBuiltin {},
-            TypedValue {
-                value: Value::String("abc".to_string()),
-                tpe: Type::String,
-            },
-            TypedValue {
-                value: Value::Nil,
-                tpe: Type::Nil,
-            }
+            Value::String("abc".to_string()),
+            Value::Nil
         );
 
         builtin_conversion_function_simple_test!(UnsignedBuiltin {}, Real, 5.5, Unsigned, 5);
@@ -2877,14 +2380,8 @@ mod builtin_conversion_function_interpreter_tests {
         let ib = RealBuiltin {};
 
         let arg_values = ArgumentList(vec![
-            TypedValue {
-                value: Value::String("5".to_string()),
-                tpe: Type::String,
-            },
-            TypedValue {
-                value: Value::String("5".to_string()),
-                tpe: Type::String,
-            },
+            Value::String("5".to_string()),
+            Value::String("5".to_string()),
         ]);
 
         assert_matches!(
@@ -2911,14 +2408,8 @@ mod builtin_conversion_function_interpreter_tests {
 
         builtin_conversion_function_extended_test!(
             RealBuiltin {},
-            TypedValue {
-                value: Value::String("abc".to_string()),
-                tpe: Type::String,
-            },
-            TypedValue {
-                value: Value::Nil,
-                tpe: Type::Nil,
-            }
+            Value::String("abc".to_string()),
+            Value::Nil
         );
 
         builtin_conversion_function_simple_test!(RealBuiltin {}, Real, 5.5, Real, 5.5);
@@ -2941,10 +2432,7 @@ mod builtin_function_interpreter_tests {
         interpreter::{
             builtins::BuiltinFunctionInterpreter,
             error::BuiltinInterpError,
-            values::{
-                TypedValue,
-                Value::{self, ArgumentList},
-            },
+            values::Value::{self, ArgumentList},
         },
         types::{Add_Query_MultiBuiltin, Type},
     };
@@ -2954,17 +2442,11 @@ mod builtin_function_interpreter_tests {
         let b = Add_Query_MultiBuiltin {};
 
         let arg_values = ArgumentList(vec![
-            TypedValue {
-                value: Value::String("a=b&c=d".to_string()),
-                tpe: Type::String,
-            },
-            TypedValue {
-                value: Value::String("n=v".to_string()),
-                tpe: Type::String,
-            },
+            Value::String("a=b&c=d".to_string()),
+            Value::String("n=v".to_string()),
         ]);
 
-        assert_matches!(b.interpw(arg_values), Ok(TypedValue { value: Value::String(s), tpe: _ }) if s == "a=b&c=d&n=v" );
+        assert_matches!(b.interpw(arg_values), Ok(Value::String(s)) if s == "a=b&c=d&n=v" );
     }
 
     #[test]
@@ -2972,17 +2454,11 @@ mod builtin_function_interpreter_tests {
         let b = Add_Query_MultiBuiltin {};
 
         let arg_values = ArgumentList(vec![
-            TypedValue {
-                value: Value::String("a=b&c=d&x=x".to_string()),
-                tpe: Type::String,
-            },
-            TypedValue {
-                value: Value::String("n=v, x=y".to_string()),
-                tpe: Type::String,
-            },
+            Value::String("a=b&c=d&x=x".to_string()),
+            Value::String("n=v, x=y".to_string()),
         ]);
 
-        assert_matches!(b.interpw(arg_values), Ok(TypedValue { value: Value::String(s), tpe: _ }) if s == "a=b&c=d&x=y&n=v" );
+        assert_matches!(b.interpw(arg_values), Ok(Value::String(s)) if s == "a=b&c=d&x=y&n=v" );
     }
 
     #[test]
@@ -2990,17 +2466,11 @@ mod builtin_function_interpreter_tests {
         let b = Add_Query_MultiBuiltin {};
 
         let arg_values = ArgumentList(vec![
-            TypedValue {
-                value: Value::String("a=b&c=d&x=x".to_string()),
-                tpe: Type::String,
-            },
-            TypedValue {
-                value: Value::String("n=v, x= y ".to_string()),
-                tpe: Type::String,
-            },
+            Value::String("a=b&c=d&x=x".to_string()),
+            Value::String("n=v, x= y ".to_string()),
         ]);
 
-        assert_matches!(b.interpw(arg_values), Ok(TypedValue { value: Value::String(s), tpe: _ }) if s == "a=b&c=d&x=y&n=v" );
+        assert_matches!(b.interpw(arg_values), Ok(Value::String(s)) if s == "a=b&c=d&x=y&n=v" );
     }
 
     #[test]
@@ -3008,17 +2478,11 @@ mod builtin_function_interpreter_tests {
         let b = Add_Query_MultiBuiltin {};
 
         let arg_values = ArgumentList(vec![
-            TypedValue {
-                value: Value::String("a=b&c=d&x=x".to_string()),
-                tpe: Type::String,
-            },
-            TypedValue {
-                value: Value::String("n=v, x= \"y is y\"".to_string()),
-                tpe: Type::String,
-            },
+            Value::String("a=b&c=d&x=x".to_string()),
+            Value::String("n=v, x= \"y is y\"".to_string()),
         ]);
 
-        assert_matches!(b.interpw(arg_values), Ok(TypedValue { value: Value::String(s), tpe: _ }) if s == "a=b&c=d&x=\"y is y\"&n=v" );
+        assert_matches!(b.interpw(arg_values), Ok(Value::String(s)) if s == "a=b&c=d&x=\"y is y\"&n=v" );
     }
 
     #[test]
@@ -3026,14 +2490,8 @@ mod builtin_function_interpreter_tests {
         let b = Add_Query_MultiBuiltin {};
 
         let arg_values = ArgumentList(vec![
-            TypedValue {
-                value: Value::Integer(5),
-                tpe: Type::Integer,
-            },
-            TypedValue {
-                value: Value::String("n=v, x= \"y is y\"".to_string()),
-                tpe: Type::String,
-            },
+            Value::Integer(5),
+            Value::String("n=v, x= \"y is y\"".to_string()),
         ]);
 
         let error = match b.interpw(arg_values) {
@@ -3053,7 +2511,7 @@ mod builtin_function_interpreter_tests {
 mod serde_typed_value_tests {
     use crate::mel::{
         interpreter::values::{
-            StructValue, TypedValue,
+            StructValue,
             Value::{self, String},
         },
         types::{Struct, Type},
@@ -3063,8 +2521,10 @@ mod serde_typed_value_tests {
     fn test_serialize_fundamental_value() {
         let i = Value::Integer(1);
         let is = serde_json::to_string_pretty(&i).expect("Could not serialize valid typed value");
-        println!("is: {is}");
-        panic!()
+        let expected = r#"{
+  "integer": 1
+}"#;
+        pretty_assertions::assert_str_eq!(expected, is);
     }
 
     #[test]
@@ -3074,19 +2534,24 @@ mod serde_typed_value_tests {
 
         let mut sv = StructValue::new(s);
 
-        sv.insert_field(
-            "testing",
-            TypedValue {
-                value: String("Hello".to_string()),
-                tpe: Type::String,
-            },
-        )
-        .expect("Could not add field that is part of struct.");
+        sv.insert_field("testing", String("Hello".to_string()))
+            .expect("Could not add field that is part of struct.");
 
         let svs = serde_json::to_string_pretty(&sv).expect("Could not serialize valid typed value");
 
-        println!("svs: {svs}");
-
-        panic!()
+        let expected = r#"{
+  "fields": {
+    "testing": {
+      "string": "Hello"
+    }
+  },
+  "tpe": {
+    "name": "s",
+    "fields": {
+      "testing": "string"
+    }
+  }
+}"#;
+        pretty_assertions::assert_str_eq!(expected, svs);
     }
 }

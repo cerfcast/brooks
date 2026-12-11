@@ -33,7 +33,7 @@ use crate::{
     logging::{LogLevel, LogMsg, LogMsgs},
     mel::{
         MEL_USER_SET_VARIABLE_STRUCT_NAME,
-        interpreter::values::{TypedValue, mel_var_value_from_type},
+        interpreter::values::{Value, mel_var_value_from_type},
         types::{Type, builtin_function_types, minimal_core_variable_types},
     },
     verifying::imdv::verify_interconnection_metadata,
@@ -48,7 +48,7 @@ pub struct Surrogate {
 
 pub fn safe_brooks_integration_handle(
     request: &Request<Vec<u8>>,
-    mel: Scopes<TypedValue>,
+    mel: Scopes<Value>,
     hmds_key: &str,
     hmds_config: &mut HmdsConfiguration,
     runtime: &Handle,
@@ -133,8 +133,8 @@ pub fn safe_brooks_integration_handle(
         (verified_md, updated_types_scope)
     };
 
-    let mel_scopes: Scopes<TypedValue> =
-        mel.enter_scope(TryInto::<Scope<TypedValue>>::try_into(request).expect("TODO"));
+    let mel_scopes: Scopes<Value> =
+        mel.enter_scope(TryInto::<Scope<Value>>::try_into(request).expect("TODO"));
     let processed_http_req = Box::new(request.clone());
 
     // Get the updated var struct (after processing any MI.SetVariables in the HMD), and

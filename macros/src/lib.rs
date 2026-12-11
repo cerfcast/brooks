@@ -178,15 +178,12 @@ pub fn builtin_function_interpreter(attr: TokenStream, item: TokenStream) -> Tok
             let arg_name = format_ident!("arg{i}");
             quote! {
                 let #arg_name = match &args[#i] {
-                        TypedValue {
-                            value: #v(s),
-                            tpe: _,
-                        } => s,
-                        TypedValue { value: _, tpe: t } => {
+                        #v(s) => s,
+                        t => {
                             return Err(BuiltinInterpError::ArgumentMismatch(
                                 #i,
                                 #t,
-                                t.clone(),
+                                t.into(),
                             ).into());
                         }
                     };

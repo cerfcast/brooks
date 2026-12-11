@@ -37,7 +37,7 @@ use crate::{
         support::to_null_terminated_str,
     },
     logging::{LogLevel, LogMsg, LogMsgs},
-    mel::interpreter::{builtins::builtin_builtin_function_interpreters, values::TypedValue},
+    mel::interpreter::{builtins::builtin_builtin_function_interpreters, values::Value},
 };
 
 #[allow(clippy::missing_safety_doc)]
@@ -156,7 +156,7 @@ unsafe fn do_brooks_caddy_proxy(
     log: LogMsgs,
 ) -> Result<LogMsgs, (Box<ProxyError>, LogMsgs)> {
     // When interpreting MEL expressions in the HMD, use all builtin functions.
-    let mel_scope: Scopes<TypedValue> = builtin_builtin_function_interpreters().into();
+    let mel_scope: Scopes<Value> = builtin_builtin_function_interpreters().into();
 
     let http_req = Box::from_raw(req as *mut BrooksCaddyRequest).request;
 

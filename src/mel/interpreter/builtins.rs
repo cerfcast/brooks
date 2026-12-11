@@ -28,11 +28,7 @@ use brooks_macros::builtin_function_interpreter;
 use crate::{
     environment::scope::Scope,
     mel::{
-        interpreter::{
-            error::BuiltinInterpError,
-            interpret::BuiltinFunction,
-            values::{TypedValue, Value},
-        },
+        interpreter::{error::BuiltinInterpError, interpret::BuiltinFunction, values::Value},
         types::{
             Add_Query_MultiBuiltin, Add_QueryBuiltin, BooleanBuiltin, BuiltinFunctionType,
             IntegerBuiltin, Keep_Query_MultiBuiltin, LowerBuiltin, Match_ReplaceBuiltin,
@@ -43,7 +39,7 @@ use crate::{
     },
 };
 
-type BuiltinInterpResult = Result<TypedValue, Box<BuiltinInterpError>>;
+type BuiltinInterpResult = Result<Value, Box<BuiltinInterpError>>;
 
 pub trait BuiltinFunctionInterpreter: Debug {
     fn interpw(&self, args: Value) -> BuiltinInterpResult;
@@ -64,10 +60,7 @@ impl Path_ElementBuiltin {
                         element,
                         parts.count()
                     )))?;
-            Ok(TypedValue {
-                value: Value::String(part.to_string()),
-                tpe: Type::String,
-            })
+            Ok(Value::String(part.to_string()))
         } else {
             Err(BuiltinInterpError::RuntimeError(format!(
                 "Index {} is out of bounds (max {})",
@@ -96,10 +89,7 @@ impl Path_ElementsBuiltin {
 
         let result = parts.skip(element_n).take(element_m - element_n + 1); // + 1 for inclusive.
 
-        Ok(TypedValue {
-            value: Value::String(result.collect::<Vec<_>>().join("/")),
-            tpe: Type::String,
-        })
+        Ok(Value::String(result.collect::<Vec<_>>().join("/")))
     }
 }
 
@@ -115,10 +105,7 @@ impl MatchBuiltin {
             Some(found) => found.as_str().to_string(),
             None => "".to_string(),
         };
-        Ok(TypedValue {
-            value: Value::String(result),
-            tpe: Type::String,
-        })
+        Ok(Value::String(result))
     }
 }
 
@@ -132,10 +119,7 @@ impl Match_ReplaceBuiltin {
 
         let result = re.replace(input, replace);
 
-        Ok(TypedValue {
-            value: Value::String(result.to_string()),
-            tpe: Type::String,
-        })
+        Ok(Value::String(result.to_string()))
     }
 }
 
@@ -208,10 +192,7 @@ impl Add_QueryBuiltin {
             pq.order.push(newq.to_string())
         }
 
-        Ok(TypedValue {
-            value: Value::String(pq.to_string()),
-            tpe: Type::String,
-        })
+        Ok(Value::String(pq.to_string()))
     }
 }
 
@@ -268,10 +249,7 @@ impl Add_Query_MultiBuiltin {
             };
         }
 
-        Ok(TypedValue {
-            value: Value::String(pq.to_string()),
-            tpe: Type::String,
-        })
+        Ok(Value::String(pq.to_string()))
     }
 }
 
@@ -282,10 +260,7 @@ impl Remove_QueryBuiltin {
 
         pq.elems.remove(oldq);
 
-        Ok(TypedValue {
-            value: Value::String(pq.to_string()),
-            tpe: Type::String,
-        })
+        Ok(Value::String(pq.to_string()))
     }
 }
 
@@ -298,10 +273,7 @@ impl Remove_Query_MultiBuiltin {
             pq.elems.remove(&oldi);
         }
 
-        Ok(TypedValue {
-            value: Value::String(pq.to_string()),
-            tpe: Type::String,
-        })
+        Ok(Value::String(pq.to_string()))
     }
 }
 
@@ -320,30 +292,21 @@ impl Keep_Query_MultiBuiltin {
             }
         }
 
-        Ok(TypedValue {
-            value: Value::String(pq.to_string()),
-            tpe: Type::String,
-        })
+        Ok(Value::String(pq.to_string()))
     }
 }
 
 #[builtin_function_interpreter(Type::String, Type::String)]
 impl UpperBuiltin {
     fn interp(&self, s: &str) -> BuiltinInterpResult {
-        Ok(TypedValue {
-            value: Value::String(s.to_uppercase()),
-            tpe: Type::String,
-        })
+        Ok(Value::String(s.to_uppercase()))
     }
 }
 
 #[builtin_function_interpreter(Type::String, Type::String)]
 impl LowerBuiltin {
     fn interp(&self, s: &str) -> BuiltinInterpResult {
-        Ok(TypedValue {
-            value: Value::String(s.to_lowercase()),
-            tpe: Type::String,
-        })
+        Ok(Value::String(s.to_lowercase()))
     }
 }
 
@@ -361,41 +324,15 @@ impl BuiltinFunctionInterpreter for BooleanBuiltin {
         let arg = &args[0];
 
         let result = match arg {
-            TypedValue {
-                value: Value::Nil,
-                tpe: Type::Nil,
-            } => TypedValue {
-                value: Value::Boolean(false),
-                tpe: Type::Boolean,
-            },
-            TypedValue {
-                value: Value::String(s),
-                tpe: Type::String,
-            } => TypedValue {
-                value: Value::Boolean(!s.is_empty()),
-                tpe: Type::Boolean,
-            },
-            TypedValue {
-                value: Value::Integer(i),
-                tpe: Type::Integer,
-            } => TypedValue {
-                value: Value::Boolean(*i != 0),
-                tpe: Type::Boolean,
-            },
-            TypedValue {
-                value: Value::Real(r),
-                tpe: Type::Real,
-            } => TypedValue {
-                value: Value::Boolean(*r != 0.0),
-                tpe: Type::Boolean,
-            },
-            b @ TypedValue {
-                value: Value::Boolean(_),
-                tpe: Type::Boolean,
-            } => b.clone(),
-            TypedValue { value: _, tpe: t } => {
+            Value::Nil => Value::Boolean(false),
+            Value::String(s) => Value::Boolean(!s.is_empty()),
+            Value::Integer(i) => Value::Boolean(*i != 0),
+            Value::Real(r) => Value::Boolean(*r != 0.0),
+            b @ Value::Boolean(_) => b.clone(),
+            t => {
                 return Err(BuiltinInterpError::RuntimeError(format!(
-                    "Semantics of calling boolean on an argument with type {t} are undefined"
+                    "Semantics of calling boolean on an argument with type {} are undefined",
+                    Into::<Type>::into(t)
                 ))
                 .into());
             }
@@ -420,47 +357,15 @@ impl BuiltinFunctionInterpreter for IntegerBuiltin {
         let arg = &args[0];
 
         let result = match arg {
-            TypedValue {
-                value: Value::Nil,
-                tpe: Type::Nil,
-            } => TypedValue {
-                value: Value::Integer(0),
-                tpe: Type::Integer,
-            },
-            TypedValue {
-                value: Value::String(s),
-                tpe: Type::String,
-            } => s.parse().map_or(
-                TypedValue {
-                    value: Value::Nil,
-                    tpe: Type::Nil,
-                },
-                |v| TypedValue {
-                    value: Value::Integer(v),
-                    tpe: Type::Integer,
-                },
-            ),
-            v @ TypedValue {
-                value: Value::Integer(_),
-                tpe: Type::Integer,
-            } => v.clone(),
-            TypedValue {
-                value: Value::Real(r),
-                tpe: Type::Real,
-            } => TypedValue {
-                value: Value::Integer(*r as i64),
-                tpe: Type::Integer,
-            },
-            TypedValue {
-                value: Value::Boolean(b),
-                tpe: Type::Boolean,
-            } => TypedValue {
-                value: Value::Integer(if *b { 1 } else { 0 }),
-                tpe: Type::Integer,
-            },
-            TypedValue { value: _, tpe: t } => {
+            Value::Nil => Value::Integer(0),
+            Value::String(s) => s.parse().map_or(Value::Nil, Value::Integer),
+            v @ Value::Integer(_) => v.clone(),
+            Value::Real(r) => Value::Integer(*r as i64),
+            Value::Boolean(b) => Value::Integer(if *b { 1 } else { 0 }),
+            t => {
                 return Err(BuiltinInterpError::RuntimeError(format!(
-                    "Semantics of calling integer on an argument with type {t} are undefined"
+                    "Semantics of calling integer on an argument with type {} are undefined",
+                    Into::<Type>::into(t)
                 ))
                 .into());
             }
@@ -483,83 +388,35 @@ impl BuiltinFunctionInterpreter for UnsignedBuiltin {
         let arg = &args[0];
 
         let result = match arg {
-            TypedValue {
-                value: Value::Nil,
-                tpe: Type::Nil,
-            } => TypedValue {
-                value: Value::Unsigned(0),
-                tpe: Type::Unsigned,
-            },
-            TypedValue {
-                value: Value::String(s),
-                tpe: Type::String,
-            } => {
+            Value::Nil => Value::Unsigned(0),
+            Value::String(s) => {
                 if s.starts_with("0x") {
-                    u64::from_str_radix(s.trim_start_matches("0x"), 16).map_or(
-                        TypedValue {
-                            value: Value::Nil,
-                            tpe: Type::Nil,
-                        },
-                        |v| TypedValue {
-                            value: Value::Unsigned(v),
-                            tpe: Type::Unsigned,
-                        },
-                    )
+                    u64::from_str_radix(s.trim_start_matches("0x"), 16)
+                        .map_or(Value::Nil, Value::Unsigned)
                 } else {
-                    s.parse().map_or(
-                        TypedValue {
-                            value: Value::Nil,
-                            tpe: Type::Nil,
-                        },
-                        |v| TypedValue {
-                            value: Value::Unsigned(v),
-                            tpe: Type::Unsigned,
-                        },
-                    )
+                    s.parse().map_or(Value::Nil, Value::Unsigned)
                 }
             }
-            TypedValue {
-                value: Value::Integer(value),
-                tpe: Type::Integer,
-            } => {
+            Value::Integer(value) => {
                 if *value >= 0 {
-                    TypedValue {
-                        value: Value::Unsigned(*value as u64),
-                        tpe: Type::Unsigned,
-                    }
+                    Value::Unsigned(*value as u64)
                 } else {
-                    TypedValue {
-                        value: Value::Unsigned(0),
-                        tpe: Type::Unsigned,
-                    }
+                    Value::Unsigned(0)
                 }
             }
-            TypedValue {
-                value: Value::Real(r),
-                tpe: Type::Real,
-            } => {
+            Value::Real(r) => {
                 if *r >= 0.0 {
-                    TypedValue {
-                        value: Value::Unsigned(*r as u64),
-                        tpe: Type::Unsigned,
-                    }
+                    Value::Unsigned(*r as u64)
                 } else {
-                    TypedValue {
-                        value: Value::Unsigned(0),
-                        tpe: Type::Unsigned,
-                    }
+                    Value::Unsigned(0)
                 }
             }
-            TypedValue {
-                value: Value::Boolean(b),
-                tpe: Type::Boolean,
-            } => TypedValue {
-                value: Value::Unsigned(if *b { 1 } else { 0 }),
-                tpe: Type::Unsigned,
-            },
-            TypedValue { value: _, tpe: t } => {
+
+            Value::Boolean(b) => Value::Unsigned(if *b { 1 } else { 0 }),
+            t => {
                 return Err(BuiltinInterpError::RuntimeError(format!(
-                    "Semantics of calling integer on an argument with type {t} are undefined"
+                    "Semantics of calling integer on an argument with type {} are undefined",
+                    Into::<Type>::into(t)
                 ))
                 .into());
             }
@@ -582,47 +439,15 @@ impl BuiltinFunctionInterpreter for RealBuiltin {
         let arg = &args[0];
 
         let result = match arg {
-            TypedValue {
-                value: Value::Nil,
-                tpe: Type::Nil,
-            } => TypedValue {
-                value: Value::Real(0.0),
-                tpe: Type::Real,
-            },
-            TypedValue {
-                value: Value::String(s),
-                tpe: Type::String,
-            } => s.parse().map_or(
-                TypedValue {
-                    value: Value::Nil,
-                    tpe: Type::Nil,
-                },
-                |v| TypedValue {
-                    value: Value::Real(v),
-                    tpe: Type::Real,
-                },
-            ),
-            TypedValue {
-                value: Value::Integer(value),
-                tpe: Type::Integer,
-            } => TypedValue {
-                value: Value::Real(*value as f64),
-                tpe: Type::Real,
-            },
-            r @ TypedValue {
-                value: Value::Real(_),
-                tpe: Type::Real,
-            } => r.clone(),
-            TypedValue {
-                value: Value::Boolean(b),
-                tpe: Type::Boolean,
-            } => TypedValue {
-                value: Value::Real(if *b { 1.0 } else { 0.0 }),
-                tpe: Type::Real,
-            },
-            TypedValue { value: _, tpe: t } => {
+            Value::Nil => Value::Real(0.0),
+            Value::String(s) => s.parse().map_or(Value::Nil, Value::Real),
+            Value::Integer(value) => Value::Real(*value as f64),
+            r @ Value::Real(_) => r.clone(),
+            Value::Boolean(b) => Value::Real(if *b { 1.0 } else { 0.0 }),
+            t => {
                 return Err(BuiltinInterpError::RuntimeError(format!(
-                    "Semantics of calling integer on an argument with type {t} are undefined"
+                    "Semantics of calling integer on an argument with type {} are undefined",
+                    Into::<Type>::into(t)
                 ))
                 .into());
             }
@@ -642,10 +467,7 @@ impl BuiltinFunctionInterpreter for StringBuiltin {
             return Err(BuiltinInterpError::ArgumentMiscount(1, args.len()).into());
         }
 
-        Ok(TypedValue {
-            value: Value::String(args[0].to_string()),
-            tpe: Type::String,
-        })
+        Ok(Value::String(args[0].to_string()))
     }
 }
 
@@ -653,20 +475,13 @@ macro_rules! add_builtin_function_interpreter_to_scope {
     ($scope:ident, $builtin:ident) => {
         $scope.insert(
             &$builtin.name(),
-            TypedValue {
-                value: Value::Function(Arc::new($builtin.clone())),
-                tpe: Type::Function(
-                    $builtin.name(),
-                    $builtin.return_type_calculator(),
-                    $builtin.params_type_checker(),
-                ),
-            },
+            Value::Function(Arc::new($builtin.clone())),
         )
     };
 }
 
 /// Create a [`Scope<TypedValue>`] containing all the MEL builtin interpreters.
-pub fn builtin_builtin_function_interpreters() -> Scope<TypedValue> {
+pub fn builtin_builtin_function_interpreters() -> Scope<Value> {
     let path_element = Path_ElementBuiltin {};
     let path_elements = Path_ElementsBuiltin {};
     let mtch = MatchBuiltin {};
@@ -686,7 +501,7 @@ pub fn builtin_builtin_function_interpreters() -> Scope<TypedValue> {
     let string = StringBuiltin {};
     let real = RealBuiltin {};
 
-    let mut scopes = Scope::<TypedValue>::default();
+    let mut scopes = Scope::<Value>::default();
 
     scopes = add_builtin_function_interpreter_to_scope!(scopes, path_element);
     scopes = add_builtin_function_interpreter_to_scope!(scopes, path_elements);

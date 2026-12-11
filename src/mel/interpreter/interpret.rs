@@ -26,7 +26,7 @@ use crate::{
             InterpError::{self, UnknownIdentifier},
             InterpLocatableError,
         },
-        values::{TypedValue, Value},
+        values::Value,
     },
 };
 use crate::{
@@ -52,20 +52,20 @@ pub type MelInterpResult = Result<MelInterpContext, Box<InterpLocatableError>>;
 
 #[derive(Debug, Default)]
 pub struct MelInterpContext {
-    pub val: Option<TypedValue>,
-    pub scopes: Scopes<TypedValue>,
+    pub val: Option<Value>,
+    pub scopes: Scopes<Value>,
     pub log: LogMsgs,
 }
 
 impl MelInterpContext {
-    pub fn update_val(self, new: Option<TypedValue>) -> Self {
+    pub fn update_val(self, new: Option<Value>) -> Self {
         MelInterpContext {
             val: new,
             scopes: self.scopes,
             log: self.log,
         }
     }
-    pub fn update_scopes(self, new: &Scopes<TypedValue>) -> Self {
+    pub fn update_scopes(self, new: &Scopes<Value>) -> Self {
         MelInterpContext {
             val: self.val,
             scopes: new.clone(),
@@ -87,270 +87,195 @@ pub struct MelInterp {}
 impl MelInterp {
     pub fn interp_binary_expr(
         op: &BinaryInfixOperator,
-        left: &TypedValue,
-        right: &TypedValue,
-    ) -> Result<TypedValue, Box<InterpError>> {
+        left: &Value,
+        right: &Value,
+    ) -> Result<Value, Box<InterpError>> {
         match op {
             ast::BinaryInfixOperator::Logic(logic_operator) => {
-                let left = if let Value::Boolean(l) = left.value {
+                let left = if let Value::Boolean(l) = left {
                     l
                 } else {
                     return Err(InterpError::Assertion(
-                        InterpAssertion::TypeMismatch(Type::Boolean, left.tpe.clone()).into(),
+                        InterpAssertion::TypeMismatch(Type::Boolean, left.into()).into(),
                     )
                     .into());
                 };
-                let right = if let Value::Boolean(r) = right.value {
+                let right = if let Value::Boolean(r) = right {
                     r
                 } else {
                     return Err(InterpError::Assertion(
-                        InterpAssertion::TypeMismatch(Type::Boolean, right.tpe.clone()).into(),
+                        InterpAssertion::TypeMismatch(Type::Boolean, right.into()).into(),
                     )
                     .into());
                 };
                 match logic_operator {
-                    ast::LogicOperator::And => Ok(TypedValue {
-                        value: Value::Boolean(left && right),
-                        tpe: Type::Boolean,
-                    }),
-                    ast::LogicOperator::Or => Ok(TypedValue {
-                        value: Value::Boolean(left || right),
-                        tpe: Type::Boolean,
-                    }),
+                    ast::LogicOperator::And => Ok(Value::Boolean(*left && *right)),
+                    ast::LogicOperator::Or => Ok(Value::Boolean(*left || *right)),
                 }
             }
             ast::BinaryInfixOperator::Math(math_operator) => {
-                let left = if let Value::Integer(l) = left.value {
+                let left = if let Value::Integer(l) = left {
                     l
                 } else {
                     return Err(InterpError::Assertion(
-                        InterpAssertion::TypeMismatch(Type::Integer, left.tpe.clone()).into(),
+                        InterpAssertion::TypeMismatch(Type::Integer, left.into()).into(),
                     )
                     .into());
                 };
-                let right = if let Value::Integer(r) = right.value {
+                let right = if let Value::Integer(r) = right {
                     r
                 } else {
                     return Err(InterpError::Assertion(
-                        InterpAssertion::TypeMismatch(Type::Integer, right.tpe.clone()).into(),
+                        InterpAssertion::TypeMismatch(Type::Integer, right.into()).into(),
                     )
                     .into());
                 };
                 match math_operator {
-                    ast::MathOperator::Plus => Ok(TypedValue {
-                        value: Value::Integer(left + right),
-                        tpe: Type::Integer,
-                    }),
-                    ast::MathOperator::Minus => Ok(TypedValue {
-                        value: Value::Integer(left - right),
-                        tpe: Type::Integer,
-                    }),
-                    ast::MathOperator::Multiply => Ok(TypedValue {
-                        value: Value::Integer(left * right),
-                        tpe: Type::Integer,
-                    }),
-                    ast::MathOperator::Divide => Ok(TypedValue {
-                        value: Value::Integer(left / right),
-                        tpe: Type::Integer,
-                    }),
-                    ast::MathOperator::Modulo => Ok(TypedValue {
-                        value: Value::Integer(left % right),
-                        tpe: Type::Integer,
-                    }),
+                    ast::MathOperator::Plus => Ok(Value::Integer(left + right)),
+                    ast::MathOperator::Minus => Ok(Value::Integer(left - right)),
+                    ast::MathOperator::Multiply => Ok(Value::Integer(left * right)),
+                    ast::MathOperator::Divide => Ok(Value::Integer(left / right)),
+                    ast::MathOperator::Modulo => Ok(Value::Integer(left % right)),
                 }
             }
             ast::BinaryInfixOperator::Concat(_) => {
-                let left = if let Value::String(l) = &left.value {
+                let left = if let Value::String(l) = &left {
                     l
                 } else {
                     return Err(InterpError::Assertion(
-                        InterpAssertion::TypeMismatch(Type::String, left.tpe.clone()).into(),
+                        InterpAssertion::TypeMismatch(Type::String, left.into()).into(),
                     )
                     .into());
                 };
-                let right = if let Value::String(r) = &right.value {
+                let right = if let Value::String(r) = &right {
                     r
                 } else {
                     return Err(InterpError::Assertion(
-                        InterpAssertion::TypeMismatch(Type::String, right.tpe.clone()).into(),
+                        InterpAssertion::TypeMismatch(Type::String, right.into()).into(),
                     )
                     .into());
                 };
-                Ok(TypedValue {
-                    value: Value::String(left.clone() + right),
-                    tpe: Type::String,
-                })
+                Ok(Value::String(left.clone() + right))
             }
             ast::BinaryInfixOperator::Comparison(IP) => {
-                let left = if let Value::IPAddress(l) = left.value {
+                let left = if let Value::IPAddress(l) = left {
                     l
                 } else {
                     return Err(InterpError::Assertion(
-                        InterpAssertion::TypeMismatch(Type::IPAddress, left.tpe.clone()).into(),
+                        InterpAssertion::TypeMismatch(Type::IPAddress, left.into()).into(),
                     )
                     .into());
                 };
-                let right = if let Value::IPAddress(r) = right.value {
+                let right = if let Value::IPAddress(r) = right {
                     r
                 } else {
                     return Err(InterpError::Assertion(
-                        InterpAssertion::TypeMismatch(Type::IPAddress, right.tpe.clone()).into(),
+                        InterpAssertion::TypeMismatch(Type::IPAddress, right.into()).into(),
                     )
                     .into());
                 };
-                Ok(TypedValue {
-                    value: Value::Boolean(left == right),
-                    tpe: Type::Boolean,
-                })
+                Ok(Value::Boolean(left == right))
             }
             ast::BinaryInfixOperator::Comparison(Re) => {
-                let left = if let Value::String(l) = &left.value {
+                let left = if let Value::String(l) = &left {
                     l
                 } else {
                     return Err(InterpError::Assertion(
-                        InterpAssertion::TypeMismatch(Type::String, left.tpe.clone()).into(),
+                        InterpAssertion::TypeMismatch(Type::String, left.into()).into(),
                     )
                     .into());
                 };
-                let right = if let Value::Regex(r) = &right.value {
+                let right = if let Value::Regex(r) = &right {
                     r
                 } else {
                     return Err(InterpError::Assertion(
-                        InterpAssertion::TypeMismatch(Type::Regex, right.tpe.clone()).into(),
+                        InterpAssertion::TypeMismatch(Type::Regex, right.into()).into(),
                     )
                     .into());
                 };
-                Ok(TypedValue {
-                    value: Value::Boolean(right.is_match(left)),
-                    tpe: Type::Boolean,
-                })
+                Ok(Value::Boolean(right.is_match(left)))
             }
-            ast::BinaryInfixOperator::Comparison(cop) => match left.tpe {
+            ast::BinaryInfixOperator::Comparison(cop) => match Into::<Type>::into(left) {
                 Type::Boolean => {
-                    let left = if let Value::Boolean(l) = left.value {
+                    let left = if let Value::Boolean(l) = left {
                         l
                     } else {
                         return Err(InterpError::Assertion(
-                            InterpAssertion::TypeMismatch(Type::Boolean, left.tpe.clone()).into(),
+                            InterpAssertion::TypeMismatch(Type::Boolean, left.into()).into(),
                         )
                         .into());
                     };
-                    let right = if let Value::Boolean(r) = right.value {
+                    let right = if let Value::Boolean(r) = right {
                         r
                     } else {
                         return Err(InterpError::Assertion(
-                            InterpAssertion::TypeMismatch(Type::Boolean, right.tpe.clone()).into(),
+                            InterpAssertion::TypeMismatch(Type::Boolean, right.into()).into(),
                         )
                         .into());
                     };
 
                     match cop {
-                        ComparisonOperator::Eq => Ok(TypedValue {
-                            value: Value::Boolean(left == right),
-                            tpe: Type::Boolean,
-                        }),
+                        ComparisonOperator::Eq => Ok(Value::Boolean(left == right)),
                         #[allow(clippy::bool_comparison)]
-                        ComparisonOperator::Lt => Ok(TypedValue {
-                            value: Value::Boolean(left < right),
-                            tpe: Type::Boolean,
-                        }),
-                        ComparisonOperator::Lte => Ok(TypedValue {
-                            value: Value::Boolean(left <= right),
-                            tpe: Type::Boolean,
-                        }),
+                        ComparisonOperator::Lt => Ok(Value::Boolean(left < right)),
+                        ComparisonOperator::Lte => Ok(Value::Boolean(left <= right)),
                         #[allow(clippy::bool_comparison)]
-                        ComparisonOperator::Gt => Ok(TypedValue {
-                            value: Value::Boolean(left > right),
-                            tpe: Type::Boolean,
-                        }),
-                        ComparisonOperator::Gte => Ok(TypedValue {
-                            value: Value::Boolean(left >= right),
-                            tpe: Type::Boolean,
-                        }),
+                        ComparisonOperator::Gt => Ok(Value::Boolean(left > right)),
+                        ComparisonOperator::Gte => Ok(Value::Boolean(left >= right)),
                         _ => todo!(),
                     }
                 }
                 Type::Integer => {
-                    let left = if let Value::Integer(l) = left.value {
+                    let left = if let Value::Integer(l) = left {
                         l
                     } else {
                         return Err(InterpError::Assertion(
-                            InterpAssertion::TypeMismatch(Type::Integer, left.tpe.clone()).into(),
+                            InterpAssertion::TypeMismatch(Type::Integer, left.into()).into(),
                         )
                         .into());
                     };
-                    let right = if let Value::Integer(r) = right.value {
+                    let right = if let Value::Integer(r) = right {
                         r
                     } else {
                         return Err(InterpError::Assertion(
-                            InterpAssertion::TypeMismatch(Type::Integer, right.tpe.clone()).into(),
+                            InterpAssertion::TypeMismatch(Type::Integer, right.into()).into(),
                         )
                         .into());
                     };
 
                     match cop {
-                        ComparisonOperator::Eq => Ok(TypedValue {
-                            value: Value::Boolean(left == right),
-                            tpe: Type::Boolean,
-                        }),
-                        ComparisonOperator::Lt => Ok(TypedValue {
-                            value: Value::Boolean(left < right),
-                            tpe: Type::Boolean,
-                        }),
-                        ComparisonOperator::Lte => Ok(TypedValue {
-                            value: Value::Boolean(left <= right),
-                            tpe: Type::Boolean,
-                        }),
-                        ComparisonOperator::Gt => Ok(TypedValue {
-                            value: Value::Boolean(left > right),
-                            tpe: Type::Boolean,
-                        }),
-                        ComparisonOperator::Gte => Ok(TypedValue {
-                            value: Value::Boolean(left >= right),
-                            tpe: Type::Boolean,
-                        }),
+                        ComparisonOperator::Eq => Ok(Value::Boolean(left == right)),
+                        ComparisonOperator::Lt => Ok(Value::Boolean(left < right)),
+                        ComparisonOperator::Lte => Ok(Value::Boolean(left <= right)),
+                        ComparisonOperator::Gt => Ok(Value::Boolean(left > right)),
+                        ComparisonOperator::Gte => Ok(Value::Boolean(left >= right)),
                         _ => todo!(),
                     }
                 }
                 Type::String => {
-                    let left = if let Value::String(l) = &left.value {
+                    let left = if let Value::String(l) = &left {
                         l
                     } else {
                         return Err(InterpError::Assertion(
-                            InterpAssertion::TypeMismatch(Type::String, left.tpe.clone()).into(),
+                            InterpAssertion::TypeMismatch(Type::String, left.into()).into(),
                         )
                         .into());
                     };
-                    let right = if let Value::String(r) = &right.value {
+                    let right = if let Value::String(r) = &right {
                         r
                     } else {
                         return Err(InterpError::Assertion(
-                            InterpAssertion::TypeMismatch(Type::String, right.tpe.clone()).into(),
+                            InterpAssertion::TypeMismatch(Type::String, right.into()).into(),
                         )
                         .into());
                     };
 
                     match cop {
-                        ComparisonOperator::Eq => Ok(TypedValue {
-                            value: Value::Boolean(left == right),
-                            tpe: Type::Boolean,
-                        }),
-                        ComparisonOperator::Lt => Ok(TypedValue {
-                            value: Value::Boolean(left < right),
-                            tpe: Type::Boolean,
-                        }),
-                        ComparisonOperator::Lte => Ok(TypedValue {
-                            value: Value::Boolean(left <= right),
-                            tpe: Type::Boolean,
-                        }),
-                        ComparisonOperator::Gt => Ok(TypedValue {
-                            value: Value::Boolean(left > right),
-                            tpe: Type::Boolean,
-                        }),
-                        ComparisonOperator::Gte => Ok(TypedValue {
-                            value: Value::Boolean(left >= right),
-                            tpe: Type::Boolean,
-                        }),
+                        ComparisonOperator::Eq => Ok(Value::Boolean(left == right)),
+                        ComparisonOperator::Lt => Ok(Value::Boolean(left < right)),
+                        ComparisonOperator::Lte => Ok(Value::Boolean(left <= right)),
+                        ComparisonOperator::Gt => Ok(Value::Boolean(left > right)),
+                        ComparisonOperator::Gte => Ok(Value::Boolean(left >= right)),
                         _ => todo!(),
                     }
                 }
@@ -432,14 +357,11 @@ impl AstVisitor<MelInterpContext, Analyzed, Box<InterpLocatableError>> for MelIn
         };
 
         let callee_value = match callee_value {
-            TypedValue {
-                value: Value::Function(f),
-                tpe: _,
-            } => f,
-            TypedValue { value: _, tpe: t } => {
+            Value::Function(f) => f,
+            t => {
                 return Err(InterpLocatableError {
                     error: InterpError::Assertion(
-                        InterpAssertion::TypeMismatch(ast.callee.tipe(), t.clone()).into(),
+                        InterpAssertion::TypeMismatch(ast.callee.tipe(), (&t).into()).into(),
                     )
                     .into(),
                     location: ast.callee.location(),
@@ -472,14 +394,11 @@ impl AstVisitor<MelInterpContext, Analyzed, Box<InterpLocatableError>> for MelIn
         };
 
         let argument_list_values = match argument_list_values {
-            TypedValue {
-                value: f @ Value::ArgumentList(_),
-                tpe: _,
-            } => f,
-            TypedValue { value: _, tpe: t } => {
+            f @ Value::ArgumentList(_) => f,
+            o => {
                 return Err(InterpLocatableError {
                     error: InterpError::Assertion(
-                        InterpAssertion::TypeMismatch(ast.callee.tipe(), t.clone()).into(),
+                        InterpAssertion::TypeMismatch(ast.callee.tipe(), (&o).into()).into(),
                     )
                     .into(),
                     location: ast.callee.location(),
@@ -550,7 +469,7 @@ impl AstVisitor<MelInterpContext, Analyzed, Box<InterpLocatableError>> for MelIn
 
         let mut context = context.update_val(None);
 
-        let mut arg_values: Vec<TypedValue> = vec![];
+        let mut arg_values: Vec<Value> = vec![];
         for arg in &ast.arguments {
             context = self.visit_argument(arg, context, driver)?;
 
@@ -576,10 +495,7 @@ impl AstVisitor<MelInterpContext, Analyzed, Box<InterpLocatableError>> for MelIn
             arg_values.push(arg_value.clone());
         }
 
-        Ok(context.update_val(Some(TypedValue {
-            value: Value::ArgumentList(arg_values),
-            tpe: ast.aug.tipe.clone(),
-        })))
+        Ok(context.update_val(Some(Value::ArgumentList(arg_values))))
     }
 
     fn visit_argument(
@@ -617,10 +533,10 @@ impl AstVisitor<MelInterpContext, Analyzed, Box<InterpLocatableError>> for MelIn
             }
         };
 
-        if argument_value.tpe != ast.aug.tipe {
+        if ast.aug.tipe != (&argument_value).into() {
             return Err(InterpLocatableError {
                 error: InterpError::Assertion(
-                    InterpAssertion::TypeMismatch(ast.aug.tipe.clone(), argument_value.tpe.clone())
+                    InterpAssertion::TypeMismatch(ast.aug.tipe.clone(), (&argument_value).into())
                         .into(),
                 )
                 .into(),
@@ -715,33 +631,21 @@ impl AstVisitor<MelInterpContext, Analyzed, Box<InterpLocatableError>> for MelIn
         });
 
         match ast {
-            (ast::Literal::Boolean(b), _, _) => Ok(context.update_val(Some(TypedValue {
-                value: Value::Boolean(*b == BooleanLiteral::True),
-                tpe: Type::Boolean,
-            }))),
+            (ast::Literal::Boolean(b), _, _) => {
+                Ok(context.update_val(Some(Value::Boolean(*b == BooleanLiteral::True))))
+            }
             (ast::Literal::Number(NumberLiteral { literal: l }), _, _) => {
-                Ok(context.update_val(Some(TypedValue {
-                    value: Value::Integer(*l as i64),
-                    tpe: Type::Integer,
-                })))
+                Ok(context.update_val(Some(Value::Integer(*l as i64))))
             }
             (ast::Literal::String(StringLiteral { literal: s }), _, _) => {
-                Ok(context.update_val(Some(TypedValue {
-                    value: Value::String(s.clone()),
-                    tpe: Type::String,
-                })))
+                Ok(context.update_val(Some(Value::String(s.clone()))))
             }
             (ast::Literal::Regex(RegexLiteral { literal: rl }), _, _) => {
-                Ok(context.update_val(Some(TypedValue {
-                    value: Value::Regex(rl.clone()),
-                    tpe: Type::Regex,
-                })))
+                Ok(context.update_val(Some(Value::Regex(rl.clone()))))
             }
-            (ast::Literal::IPAddress(IPAddressLiteral { literal: rl }), _, _) => Ok(context
-                .update_val(Some(TypedValue {
-                    value: Value::IPAddress(*rl),
-                    tpe: Type::IPAddress,
-                }))),
+            (ast::Literal::IPAddress(IPAddressLiteral { literal: rl }), _, _) => {
+                Ok(context.update_val(Some(Value::IPAddress(*rl))))
+            }
         }
     }
 
@@ -780,14 +684,11 @@ impl AstVisitor<MelInterpContext, Analyzed, Box<InterpLocatableError>> for MelIn
         };
 
         let condition_value = match condition_value {
-            TypedValue {
-                value: Value::Boolean(b),
-                tpe: Type::Boolean,
-            } => b,
+            Value::Boolean(b) => b,
             e => {
                 return Err(InterpLocatableError {
                     error: InterpError::Assertion(
-                        InterpAssertion::TypeMismatch(Type::Boolean, e.tpe.clone()).into(),
+                        InterpAssertion::TypeMismatch(Type::Boolean, (&e).into()).into(),
                     )
                     .into(),
                     location: ast.location.clone(),
@@ -845,10 +746,10 @@ impl AstVisitor<MelInterpContext, Analyzed, Box<InterpLocatableError>> for MelIn
             (context, val)
         };
 
-        if result.tpe != ast.aug.tipe {
+        if ast.aug.tipe != (&result).into() {
             return Err(InterpLocatableError {
                 error: InterpError::Assertion(
-                    InterpAssertion::TypeMismatch(ast.aug.tipe.clone(), result.tpe.clone()).into(),
+                    InterpAssertion::TypeMismatch(ast.aug.tipe.clone(), (&result).into()).into(),
                 )
                 .into(),
                 location: ast.location.clone(),
@@ -898,14 +799,11 @@ impl AstVisitor<MelInterpContext, Analyzed, Box<InterpLocatableError>> for MelIn
         };
 
         let (base_value, base_type) = match base {
-            TypedValue {
-                value: Value::Struct(sv),
-                tpe: Type::Struct(st),
-            } => (sv, st),
+            Value::Struct(sv) => (sv.clone(), sv.tpe),
             t => {
                 return Err(InterpLocatableError {
                     error: InterpError::Assertion(
-                        InterpAssertion::TypeMismatch(ast.base.tipe(), t.tpe).into(),
+                        InterpAssertion::TypeMismatch(ast.base.tipe(), (&t).into()).into(),
                     )
                     .into(),
                     location: ast.base.location(),
@@ -951,10 +849,10 @@ impl AstVisitor<MelInterpContext, Analyzed, Box<InterpLocatableError>> for MelIn
             }
         };
 
-        if member_type != member_value.tpe {
+        if member_type != (&member_value).into() {
             return Err(InterpLocatableError {
                 error: InterpError::Assertion(
-                    InterpAssertion::TypeMismatch(member_type.clone(), member_value.tpe.clone())
+                    InterpAssertion::TypeMismatch(member_type.clone(), (&member_value).into())
                         .into(),
                 )
                 .into(),

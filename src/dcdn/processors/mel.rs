@@ -30,10 +30,7 @@ use crate::{
     logging::{LogLevel::Debug, LogMsgs},
     mel::{
         self, MEL_USER_SET_VARIABLE_STRUCT_NAME,
-        interpreter::{
-            interpret::MelInterpContext,
-            values::{TypedValue, Value},
-        },
+        interpreter::{interpret::MelInterpContext, values::Value},
         types::{Struct, Type},
     },
     processing::interpret::{InterpretationResult, Interpreter},
@@ -64,15 +61,12 @@ impl
             .lookup(MEL_USER_SET_VARIABLE_STRUCT_NAME)
             .ok_or(Error::RuntimeError("var not in scope".into()))?;
 
-        let (mut var, var_tpe) = match var {
-            TypedValue {
-                value: Value::Struct(value),
-                tpe: Type::Struct(tpe),
-            } => (value, tpe),
-            TypedValue { value: _, tpe } => {
+        let mut var = match var {
+            Value::Struct(value) => value,
+            v => {
                 return Err(InvalidType(
                     Type::Struct(Struct::new(MEL_USER_SET_VARIABLE_STRUCT_NAME)).to_string(),
-                    tpe.to_string(),
+                    Into::<Type>::into(&v).to_string(),
                 )
                 .into());
             }
@@ -97,13 +91,8 @@ impl
             )
             .map_err(|e| Error::RuntimeError(e))?;
 
-            let output = input.with_new_value_in_scope(
-                MEL_USER_SET_VARIABLE_STRUCT_NAME,
-                TypedValue {
-                    value: Value::Struct(var),
-                    tpe: Type::Struct(var_tpe),
-                },
-            );
+            let output = input
+                .with_new_value_in_scope(MEL_USER_SET_VARIABLE_STRUCT_NAME, Value::Struct(var));
 
             Ok((output, (None, MetadataInformationResultElements::default())))
         } else if let Some(_value) = &self.value.aug.value {
@@ -131,7 +120,7 @@ mod test {
         environment::scope::Scopes,
         mel::{
             MEL_USER_SET_VARIABLE_STRUCT_NAME,
-            interpreter::values::{TypedValue, Value, mel_var_value_from_type},
+            interpreter::values::{Value, mel_var_value_from_type},
             types::{Type, builtin_function_types, minimal_core_variable_types},
         },
         processing::interpret::Interpreter,
@@ -184,7 +173,7 @@ mod test {
             .expect("Could not get a runtime to use for testing interpret function");
         let result = svmi
             .interpret(SimpleProcessorsInterpreterContext {
-                scopes: Scopes::<TypedValue>::default().insert(
+                scopes: Scopes::<Value>::default().insert(
                     MEL_USER_SET_VARIABLE_STRUCT_NAME,
                     mel_var_value_from_type(var),
                 ),
@@ -212,10 +201,7 @@ mod test {
                     MEL_USER_SET_VARIABLE_STRUCT_NAME
                 )
             }) {
-            TypedValue {
-                value: Value::Struct(s),
-                tpe: Type::Struct(_),
-            } => s.fields.get("is_bad").cloned(),
+            Value::Struct(s) => s.fields.get("is_bad").cloned(),
             _ => panic!(
                 "{} is not a struct in resulting scope",
                 MEL_USER_SET_VARIABLE_STRUCT_NAME
@@ -229,6 +215,6 @@ mod test {
                 MEL_USER_SET_VARIABLE_STRUCT_NAME
             ),
         };
-        assert_matches!(value, TypedValue{ value: Value::Boolean(v), tpe: _} if v)
+        assert_matches!(value, Value::Boolean(v) if v)
     }
 }

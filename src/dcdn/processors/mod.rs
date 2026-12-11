@@ -20,7 +20,7 @@
 use crate::{
     dcdn::{common::Surrogate, imdi},
     environment::scope::Scopes,
-    mel::interpreter::values::TypedValue,
+    mel::interpreter::values::Value,
 };
 
 pub mod cors;
@@ -30,7 +30,7 @@ pub mod source;
 
 #[derive(Debug)]
 pub struct SimpleProcessorsInterpreterContext<'a> {
-    pub scopes: Scopes<TypedValue>,
+    pub scopes: Scopes<Value>,
     pub mode: imdi::InterpretMode,
     pub runtime: &'a tokio::runtime::Handle,
     pub req: Box<http::Request<Vec<u8>>>,
@@ -63,7 +63,7 @@ impl<'a> SimpleProcessorsInterpreterContext<'a> {
         }
     }
 
-    pub fn with_new_value_in_scope(self, name: &str, new_value: TypedValue) -> Self {
+    pub fn with_new_value_in_scope(self, name: &str, new_value: Value) -> Self {
         Self {
             scopes: self.scopes.insert(name, new_value),
             mode: self.mode,

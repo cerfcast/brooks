@@ -614,12 +614,17 @@ mod test_serde {
 
         let serialized =
             serde_json::to_string_pretty(&scope).expect("Could not serialize valid type");
-        let deserialized =
-            serde_json::from_str::<Scope<Type>>(&serialized).expect("Could not deserialize");
 
-        println!("serialized: {serialized}");
-        println!("deserialized: {deserialized:?}");
-
-        panic!();
+        let expected = r#"{
+  "s": {
+    "struct": {
+      "name": "s",
+      "fields": {
+        "testing": "string"
+      }
+    }
+  }
+}"#;
+        pretty_assertions::assert_str_eq!(expected, serialized);
     }
 }

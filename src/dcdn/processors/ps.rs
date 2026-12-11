@@ -49,7 +49,7 @@ use crate::mel::interpreter::error::{
     InterpLocatableError as MelInterpLocatableError,
 };
 use crate::mel::interpreter::interpret::MelInterpContext;
-use crate::mel::interpreter::values::{TypedValue, Value};
+use crate::mel::interpreter::values::Value;
 use crate::mel::types::Type;
 use crate::processing::interpret::{self, Interpreter};
 use crate::utils::try_to_uri;
@@ -152,10 +152,10 @@ impl PsInterpreter {
 
     fn evaluate_mel_expr(
         &self,
-        mel_scopes: Scopes<TypedValue>,
+        mel_scopes: Scopes<Value>,
         expr: &Expr<Analyzed>,
         expected: Type,
-    ) -> Result<TypedValue, PsInterpretError> {
+    ) -> Result<Value, PsInterpretError> {
         let expr_context = MelInterpContext {
             val: None,
             scopes: mel_scopes,
@@ -172,13 +172,13 @@ impl PsInterpreter {
                 PsInterpretAssertionFailures::MissingInterpreterExpressionValue,
             ))?;
 
-        if result_val.tpe == expected {
+        if expected == result_val.into() {
             Ok(result_val.clone())
         } else {
             Err(PsInterpretError::MelInterpreterError(
                 MelInterpLocatableError {
                     error: MelInterpError::Assertion(
-                        MelInterpAssertion::TypeMismatch(expected, result_val.tpe.clone()).into(),
+                        MelInterpAssertion::TypeMismatch(expected, result_val.into()).into(),
                     )
                     .into(),
                     context: result_ctxt,
@@ -295,7 +295,7 @@ pub(crate) struct PsInterpretContext {
     pub mode: PsInterpretMode,
     pub result: Option<PsInterpretValue>,
     pub metadata: MetadataInformationResultElements,
-    pub mel_scopes: Scopes<TypedValue>,
+    pub mel_scopes: Scopes<Value>,
 }
 
 impl PsInterpretContext {
@@ -355,10 +355,7 @@ impl PsVisitor<PsVerificationKey, PsInterpretContext, PsInterpretContext, PsInte
             };
             let result = self.evaluate_mel_expr(c.mel_scopes.clone(), expr, Type::Boolean)?;
             match result {
-                TypedValue {
-                    tpe: Type::Boolean,
-                    value: Value::Boolean(v),
-                } => v,
+                Value::Boolean(v) => v,
                 _ => unreachable!(),
             }
         } else {
@@ -437,10 +434,7 @@ impl PsVisitor<PsVerificationKey, PsInterpretContext, PsInterpretContext, PsInte
                 };
                 let result = self.evaluate_mel_expr(c.mel_scopes.clone(), expr, Type::String)?;
                 match result {
-                    TypedValue {
-                        tpe: Type::String,
-                        value: Value::String(s),
-                    } => url::Url::from_str(&s),
+                    Value::String(s) => url::Url::from_str(&s),
                     _ => unreachable!(),
                 }
             } else {
@@ -483,10 +477,7 @@ impl PsVisitor<PsVerificationKey, PsInterpretContext, PsInterpretContext, PsInte
                 };
                 let result = self.evaluate_mel_expr(c.mel_scopes.clone(), expr, Type::Integer)?;
                 match result {
-                    TypedValue {
-                        tpe: Type::Integer,
-                        value: Value::Integer(i),
-                    } => Ok(i),
+                    Value::Integer(i) => Ok(i),
                     _ => unreachable!(),
                 }
             } else {
@@ -593,10 +584,7 @@ impl PsVisitor<PsVerificationKey, PsInterpretContext, PsInterpretContext, PsInte
             };
             let result = self.evaluate_mel_expr(c.mel_scopes.clone(), expr, Type::String)?;
             match result {
-                TypedValue {
-                    tpe: Type::String,
-                    value: Value::String(s),
-                } => s,
+                Value::String(s) => s,
                 _ => unreachable!(),
             }
         } else {
@@ -653,10 +641,7 @@ impl PsVisitor<PsVerificationKey, PsInterpretContext, PsInterpretContext, PsInte
                 };
                 let result = self.evaluate_mel_expr(c.mel_scopes.clone(), expr, Type::Integer)?;
                 match result {
-                    TypedValue {
-                        tpe: Type::Integer,
-                        value: Value::Integer(i),
-                    } => http::StatusCode::from_u16(i as u16),
+                    Value::Integer(i) => http::StatusCode::from_u16(i as u16),
                     _ => unreachable!(),
                 }
             } else {
@@ -683,10 +668,7 @@ impl PsVisitor<PsVerificationKey, PsInterpretContext, PsInterpretContext, PsInte
                     let result =
                         self.evaluate_mel_expr(c.mel_scopes.clone(), expr, Type::String)?;
                     match result {
-                        TypedValue {
-                            tpe: Type::String,
-                            value: Value::String(s),
-                        } => s.into_bytes(),
+                        Value::String(s) => s.into_bytes(),
                         _ => unreachable!(),
                     }
                 } else {
@@ -780,7 +762,7 @@ impl PsVisitor<PsVerificationKey, PsInterpretContext, PsInterpretContext, PsInte
 // so that what is tested is what is actually used.
 fn interpret_stage(
     ts: &TypedStage<PsVerificationKey>,
-    mel_scopes: &Scopes<TypedValue>,
+    mel_scopes: &Scopes<Value>,
     req: Box<http::request::Request<Vec<u8>>>,
     res: Option<Box<http::response::Response<Vec<u8>>>>,
     mode: PsInterpretMode,

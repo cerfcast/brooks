@@ -27,11 +27,12 @@ use crate::dcdn::interpret::{Error, MetadataInformationResultElements, Stages, s
 use crate::dcdn::processors::SimpleProcessorsInterpreterContext;
 use crate::environment::scope::Scopes;
 use crate::logging::{LogLevel, LogMsg, LogMsgs};
+use crate::mel::interpreter::values::Value;
 use crate::processing::interpret::{InterpretationResult, Interpreter};
 use crate::utils::try_to_url;
 use crate::verifying::verify::CdniVerificationKey;
 
-use crate::{cdni::imd::spec::HostMetadata, mel::interpreter::values::TypedValue};
+use crate::cdni::imd::spec::HostMetadata;
 
 pub type ResultValue = Option<http::Response<Vec<u8>>>;
 
@@ -96,7 +97,7 @@ impl
 /// TODO: Make clear in the documentation that this function is a _major_ entry point for library clients.
 pub fn interpret_interconnection_metadata(
     hmd: &HostMetadata<CdniVerificationKey>,
-    mel_scopes: Scopes<TypedValue>,
+    mel_scopes: Scopes<Value>,
     request: Box<http::Request<Vec<u8>>>,
     runtime: &tokio::runtime::Handle,
     mut log: LogMsgs,
