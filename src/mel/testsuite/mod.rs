@@ -19,8 +19,6 @@ use std::{collections::HashMap, fs::OpenOptions, io::BufReader, path::Path};
 
 use serde::{Deserialize, Serialize};
 
-pub mod test;
-
 use crate::{
     environment::scope::Scope,
     mel::{
