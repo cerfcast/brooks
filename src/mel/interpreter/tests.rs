@@ -187,47 +187,13 @@ mod interpreter_tests {
 
     #[test]
     fn test_interp_identifier() {
-        let expr = "a";
-
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let mut context = MelAnalysisContext::default();
-
-        context = context.update_scopes(&context.scopes.insert("a", Type::String));
-
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get analysed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-
-        let tv_scopes = Scopes::<Value>::default();
-        let tv_scopes = tv_scopes.insert("a", Value::String("Hello".to_string()));
-        let context = context.update_scopes(&tv_scopes);
-
-        let result = driver
-            .visit(&expr, &visitor, context)
+        let r = mel_evaluate_to_result!("a", "a", Type::String, Value::String("Hello".to_string()))
             .expect("Could not interpret");
-
         assert_matches!(
-            result.val,
+            r.val,
             Some(
                 Value::String(s),
-            ) if s == "Hello"
-        );
+            ) if s == "Hello");
     }
 
     #[test]
