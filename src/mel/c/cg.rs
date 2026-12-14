@@ -180,6 +180,7 @@ fn mel_comparison_operator_to_c_comparison_operator(
         ComparisonOperator::Gte => format!("{left} >= {right}"),
         ComparisonOperator::Re => format!("std::regex_match({left}, {right})"),
         ComparisonOperator::IP => todo!(),
+        ComparisonOperator::NIP => todo!(),
     }
 }
 
@@ -419,7 +420,7 @@ impl AstVisitor<MelCodegenContext, Analyzed, MelCodegenLocatableError> for MelCo
                 ),
                 l: ast.1.clone(),
             },
-            (ast::Literal::IPAddress(IPAddressLiteral { literal: _ }), _, _) => todo!(),
+            (ast::Literal::IPAddress(IPAddressLiteral { literal: _, nm: _ }), _, _) => todo!(),
         };
 
         context = context.used_ssa(ssa);

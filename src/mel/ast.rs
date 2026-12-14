@@ -101,7 +101,7 @@ pub struct PrefixExpr<A: Debug + Clone> {
     pub aug: A,
 }
 
-#[grammar_name(eq, ne, lt, lte, gt, gte, regex_eq, ipmatch)]
+#[grammar_name(eq, ne, lt, lte, gt, gte, regex_eq, not_ipmatch, ipmatch)]
 #[derive(Debug, Clone)]
 pub enum ComparisonOperator {
     Eq,
@@ -112,6 +112,7 @@ pub enum ComparisonOperator {
     Gte,
     Re,
     IP,
+    NIP,
 }
 
 #[grammar_name(bang, not)]
@@ -245,6 +246,7 @@ pub struct RegexLiteral {
 #[grammar_name(ip_literal)]
 pub struct IPAddressLiteral {
     pub literal: IpAddr,
+    pub nm: Option<usize>,
 }
 
 pub type AstVisitorResult<T, E> = Result<T, E>;

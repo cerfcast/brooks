@@ -147,6 +147,34 @@ IP v4 Literal 2
   ) 
  )
 )
+=================================
+IP v4 Literal With Netmask
+=================================
+8.8.8.8/1
+---
+(mel
+ (expr
+  (literal
+   (ip_literal
+    (ipv4_literal)
+   )
+  ) 
+ )
+)
+=================================
+IP v4 Literal With Netmask 2
+=================================
+8.8.8.8/32
+---
+(mel
+ (expr
+  (literal
+   (ip_literal
+    (ipv4_literal)
+   )
+  ) 
+ )
+)
 
 =================================
 IP v4 Literal (Invalid)
@@ -186,6 +214,45 @@ a.8.8.8
   (literal
    (number_literal)
   )
+ )
+)
+=================================
+IP v4 Literal With Invalid Netmask 
+=================================
+8.8.8.8/
+---
+(mel
+ (expr
+  (binary_expr
+   (expr
+    (literal
+     (ip_literal
+      (ipv4_literal)
+     )
+    )
+   )
+   (div)
+   (expr
+    (MISSING identifier)
+   )
+  )
+ )
+)
+=================================
+IP v4 Literal With Invalid Netmask (2)
+=================================
+8.8.8.8/321
+---
+(mel
+ (expr
+  (literal
+   (ip_literal
+    (ipv4_literal)
+   )
+  )
+ )
+ (ERROR
+  (number_literal)
  )
 )
 

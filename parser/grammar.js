@@ -70,6 +70,7 @@ export default grammar({
       [$.ne, precedences.COMPARISON],
       [$.regex_eq, precedences.COMPARISON],
       [$.ipmatch, precedences.COMPARISON],
+      [$.not_ipmatch, precedences.COMPARISON],
 
       [$.string_concat, precedences.CONCAT],
 
@@ -114,7 +115,7 @@ export default grammar({
     ip_literal: $ => choice($.ipv4_literal, $.ipv6_literal),
 
     // TODO: Support netmask notation.
-    ipv4_literal: _ => /([0-9]+.){3}[0-9]+/,
+    ipv4_literal: _ => /([0-9]+.){3}[0-9]+(\/[0-9]{1,2})*/,
     ipv6_literal: _ => /([A-Fa-f0-9]{4}:){7}[A-Fa-f0-9]{4}/,
 
     // Operators
@@ -147,5 +148,6 @@ export default grammar({
     modulo: _ => '%',
 
     ipmatch: _ => 'ipmatch',
+    not_ipmatch: _ => '!ipmatch',
   }
 });

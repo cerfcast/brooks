@@ -67,6 +67,7 @@ impl Display for ComparisonOperator {
             ComparisonOperator::Gte => write!(f, ">="),
             ComparisonOperator::Re => write!(f, "~="),
             ComparisonOperator::IP => write!(f, "ipmatch"),
+            ComparisonOperator::NIP => write!(f, "!ipmatch"),
         }
     }
 }
@@ -175,7 +176,15 @@ impl Display for analysis::CompiledConstant {
             analysis::CompiledConstant::Real(r) => write!(f, "{r}"),
             analysis::CompiledConstant::String(s) => write!(f, "{s}"),
             analysis::CompiledConstant::Boolean(b) => write!(f, "{b}"),
-            analysis::CompiledConstant::IPAddress(ip) => write!(f, "{ip}"),
+            analysis::CompiledConstant::IPAddress((ip_addr, maybe_nm)) => write!(
+                f,
+                "{ip_addr}{}",
+                if let Some(nm) = maybe_nm {
+                    format!("/{nm}")
+                } else {
+                    "".to_string()
+                }
+            ),
         }
     }
 }

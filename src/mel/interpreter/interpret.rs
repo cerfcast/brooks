@@ -15,13 +15,16 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-use std::fmt::Debug;
+use std::{
+    fmt::Debug,
+    net::{IpAddr, Ipv4Addr},
+};
 
 use crate::{
     common::TextLocation,
     environment::scope::Scopes,
     mel::{
-        ast::RealLiteral,
+        ast::{ComparisonOperator::NIP, RealLiteral},
         interpreter::{
             error::{
                 InterpAssertion::{self, SuccessWithoutValue, TypeMismatch},
@@ -88,6 +91,59 @@ impl MelInterpContext {
 pub struct MelInterp {}
 
 impl MelInterp {
+    pub fn interp_ip_comparison(
+        equal: bool,
+        left: &Value,
+        right: &Value,
+    ) -> Result<Value, Box<InterpError>> {
+        let left = if let Value::IPAddress(l) = left {
+            l
+        } else {
+            return Err(InterpError::Assertion(
+                InterpAssertion::TypeMismatch(Type::IPAddress, left.into()).into(),
+            )
+            .into());
+        };
+        let right = if let Value::IPAddress(r) = right {
+            r
+        } else {
+            return Err(InterpError::Assertion(
+                InterpAssertion::TypeMismatch(Type::IPAddress, right.into()).into(),
+            )
+            .into());
+        };
+
+        let (left, right) = match (left, right) {
+            ((IpAddr::V4(left), left_nm), (IpAddr::V4(right), right_nm)) => {
+                // Mask off the netmask bits from the right operand on both
+                // IP addresses to the make the "in the network" comparison
+                // a simple equality comparison.
+
+                // Also, mask off the netmask bits from the left operand (first!)
+                let left_bits = left.to_bits()
+                    & (!((1u32 << (32 - left_nm.unwrap_or(32))) - 1))
+                    & (!((1u32 << (32 - right_nm.unwrap_or(32))) - 1));
+
+                let right_bits = right.to_bits() & (!((1u32 << (32 - right_nm.unwrap_or(32))) - 1));
+
+                (
+                    IpAddr::V4(Ipv4Addr::from_bits(left_bits)),
+                    IpAddr::V4(Ipv4Addr::from_bits(right_bits)),
+                )
+            }
+            ((IpAddr::V6(left), None), (IpAddr::V6(right), _)) => {
+                (IpAddr::V6(*left), IpAddr::V6(*right))
+            }
+            _ => return Ok(Value::Boolean(false)),
+        };
+
+        Ok(Value::Boolean(if equal {
+            left == right
+        } else {
+            left != right
+        }))
+    }
+
     pub fn interp_binary_expr(
         op: &BinaryInfixOperator,
         left: &Value,
@@ -161,23 +217,10 @@ impl MelInterp {
                 Ok(Value::String(left.clone() + right))
             }
             ast::BinaryInfixOperator::Comparison(IP) => {
-                let left = if let Value::IPAddress(l) = left {
-                    l
-                } else {
-                    return Err(InterpError::Assertion(
-                        InterpAssertion::TypeMismatch(Type::IPAddress, left.into()).into(),
-                    )
-                    .into());
-                };
-                let right = if let Value::IPAddress(r) = right {
-                    r
-                } else {
-                    return Err(InterpError::Assertion(
-                        InterpAssertion::TypeMismatch(Type::IPAddress, right.into()).into(),
-                    )
-                    .into());
-                };
-                Ok(Value::Boolean(left == right))
+                Self::interp_ip_comparison(true, left, right)
+            }
+            ast::BinaryInfixOperator::Comparison(NIP) => {
+                Self::interp_ip_comparison(false, left, right)
             }
             ast::BinaryInfixOperator::Comparison(Re) => {
                 let left = if let Value::String(l) = &left {
@@ -677,8 +720,8 @@ impl AstVisitor<MelInterpContext, Analyzed, Box<InterpLocatableError>> for MelIn
             (ast::Literal::Regex(RegexLiteral { literal: rl }), _, _) => {
                 Ok(context.update_val(Some(Value::Regex(rl.clone()))))
             }
-            (ast::Literal::IPAddress(IPAddressLiteral { literal: rl }), _, _) => {
-                Ok(context.update_val(Some(Value::IPAddress(*rl))))
+            (ast::Literal::IPAddress(IPAddressLiteral { literal: rl, nm }), _, _) => {
+                Ok(context.update_val(Some(Value::IPAddress((*rl, *nm)))))
             }
         }
     }

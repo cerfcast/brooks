@@ -817,6 +817,10 @@ impl SyntaxVisitor<MELCompilerContext> for MELCompiler {
             return Ok(MELCompilerContext::BinaryOperator(
                 BinaryInfixOperator::Comparison(ast::ComparisonOperator::IP),
             ));
+        } else if walker.node().grammar_name() == "not_ipmatch" {
+            return Ok(MELCompilerContext::BinaryOperator(
+                BinaryInfixOperator::Comparison(ast::ComparisonOperator::NIP),
+            ));
         }
 
         Err(CompilerLocatableError {
@@ -945,15 +949,42 @@ impl SyntaxVisitor<MELCompilerContext> for MELCompiler {
                     location: syntax.into(),
                 })?;
 
-        let ip_addr: IpAddr = literal
-            .parse::<IpAddr>()
-            .map_err(|e| CompilerLocatableError {
-                error: CompilerError::BadLiteral(e.to_string()),
+        let (ip_addr_literal, nm) = if let Some(nm_index) = literal.find("/") {
+            let nm_literal = literal[nm_index + 1..].to_string();
+            let nm: usize = nm_literal.parse().map_err(|e| CompilerLocatableError {
+                error: CompilerError::BadLiteral(format!(
+                    "Could not parse netmask from {}: {}",
+                    nm_literal, e
+                )),
                 location: syntax.into(),
             })?;
 
+            if nm > 32 {
+                return Err(CompilerLocatableError {
+                    error: CompilerError::BadLiteral(format!(
+                        "Netmask cannot be greater than 32 ({nm})",
+                    )),
+                    location: syntax.into(),
+                });
+            }
+            (literal[0..nm_index].to_string(), Some(nm))
+        } else {
+            (literal.to_string(), None)
+        };
+
+        let ip_addr: IpAddr =
+            ip_addr_literal
+                .parse::<IpAddr>()
+                .map_err(|e| CompilerLocatableError {
+                    error: CompilerError::BadLiteral(e.to_string()),
+                    location: syntax.into(),
+                })?;
+
         Ok(MELCompilerContext::Expr(Expr::Literal(
-            ast::Literal::IPAddress(ast::IPAddressLiteral { literal: ip_addr }),
+            ast::Literal::IPAddress(ast::IPAddressLiteral {
+                literal: ip_addr,
+                nm,
+            }),
             syntax.into(),
             (),
         )))

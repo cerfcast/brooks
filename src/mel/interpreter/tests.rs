@@ -39,6 +39,7 @@ mod interpreter_tests {
             },
         },
     };
+    use std::net::{IpAddr, Ipv4Addr};
     use std::{assert_matches, collections::HashMap};
     macro_rules! mel_evaluation_erroring_test {
         ($interp:literal, $error:pat $(, $if:expr)*) => {{
@@ -91,6 +92,47 @@ mod interpreter_tests {
         }};
     }
 
+    macro_rules! mel_evaluate_to_result {
+        ($interp:literal $(, $name:expr, $ty:expr, $v:expr)*) => {{
+        let expr = $interp;
+
+        let compile_result = compile(expr);
+        let ast = compile_result.expect("Compilation error");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelTypeChecker {};
+        let mut context = MelAnalysisContext::default();
+
+        $(
+            context = context.update_scopes(&context.scopes.insert($name, $ty));
+        )*
+
+        let result = driver
+            .visit(&ast, &visitor, context)
+            .expect("Could not analyze");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelOptimizer {};
+        let result = driver
+            .visit(&ast, &visitor, result)
+            .expect("Could not analyze");
+
+        let expr = result.expr.expect("Could not get analysed expression");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelInterp {};
+        let context = MelInterpContext::default();
+
+        let mut tv_scopes = Scopes::<Value>::default();
+        $(
+            tv_scopes = tv_scopes.insert($name, $v);
+        )*
+        let context = context.update_scopes(&tv_scopes);
+
+        driver.visit(&expr, &visitor, context)
+    }}
+    }
+
     #[test]
     fn test_mel_evaluation() {
         mel_evaluation_test!("5 < 5", Value::Boolean(false));
@@ -107,6 +149,24 @@ mod interpreter_tests {
         mel_evaluation_test!("(not true) and false", Value::Boolean(false));
         mel_evaluation_test!("not (true and false)", Value::Boolean(true));
         mel_evaluation_test!("not true and false", Value::Boolean(false));
+        mel_evaluation_test!("192.168.1.1 ipmatch 192.168.1.1", Value::Boolean(true));
+        mel_evaluation_test!("192.168.1.1 ipmatch 192.168.1.1/32", Value::Boolean(true));
+        mel_evaluation_test!(
+            "192.168.1.1/32 ipmatch 192.168.1.1/32",
+            Value::Boolean(true)
+        );
+        mel_evaluation_test!("192.168.0.1 ipmatch 192.168.5.5/8", Value::Boolean(true));
+        mel_evaluation_test!("192.168.0.1 ipmatch 192.168.5.5/16", Value::Boolean(true));
+        mel_evaluation_test!("192.168.0.1 ipmatch 192.168.5.5/24", Value::Boolean(false));
+        mel_evaluation_test!(
+            "192.168.1.85/16 ipmatch 192.168.0.5/24",
+            Value::Boolean(true)
+        );
+        mel_evaluation_test!(
+            "192.168.0.85/24 ipmatch 192.168.0.5/24",
+            Value::Boolean(true)
+        );
+        mel_evaluation_test!("192.168.0.85/32 ipmatch 192.168.0.5", Value::Boolean(false));
     }
 
     #[test]
@@ -282,6 +342,116 @@ mod interpreter_tests {
             ),
             _ => panic!("Expected to find an assertion error, but did not"),
         }
+    }
+
+    #[test]
+    fn test_interp_ip_address_comparison() {
+        let r = mel_evaluate_to_result!(
+            "a ipmatch 192.168.0.1/24",
+            "a",
+            Type::IPAddress,
+            Value::IPAddress((IpAddr::V4(Ipv4Addr::from_octets([192, 168, 0, 5])), None))
+        )
+        .expect("Could not interpret");
+
+        assert_matches!(r.val, Some(Value::Boolean(true)));
+    }
+
+    #[test]
+    fn test_interp_ip_address_comparison_not() {
+        let r = mel_evaluate_to_result!(
+            "a !ipmatch 192.168.0.1/24",
+            "a",
+            Type::IPAddress,
+            Value::IPAddress((IpAddr::V4(Ipv4Addr::from_octets([192, 168, 0, 5])), None))
+        )
+        .expect("Could not interpret");
+
+        assert_matches!(r.val, Some(Value::Boolean(false)));
+    }
+
+    #[test]
+    fn test_interp_ip_address_comparison_no_netmask_equal() {
+        let r = mel_evaluate_to_result!(
+            "a ipmatch 192.168.0.1",
+            "a",
+            Type::IPAddress,
+            Value::IPAddress((IpAddr::V4(Ipv4Addr::from_octets([192, 168, 0, 1])), None))
+        )
+        .expect("Could not interpret");
+
+        assert_matches!(r.val, Some(Value::Boolean(true)));
+    }
+
+    #[test]
+    fn test_interp_ip_address_comparison_no_netmask_not_equal() {
+        let r = mel_evaluate_to_result!(
+            "a ipmatch 192.168.0.1",
+            "a",
+            Type::IPAddress,
+            Value::IPAddress((IpAddr::V4(Ipv4Addr::from_octets([192, 168, 0, 5])), None))
+        )
+        .expect("Could not interpret");
+
+        assert_matches!(r.val, Some(Value::Boolean(false)));
+    }
+
+    #[test]
+    fn test_interp_ip_address_comparison_no_netmask_equal_not() {
+        let r = mel_evaluate_to_result!(
+            "a !ipmatch 192.168.0.1",
+            "a",
+            Type::IPAddress,
+            Value::IPAddress((IpAddr::V4(Ipv4Addr::from_octets([192, 168, 0, 1])), None))
+        )
+        .expect("Could not interpret");
+
+        assert_matches!(r.val, Some(Value::Boolean(false)));
+    }
+
+    #[test]
+    fn test_interp_ip_address_comparison_no_netmask_not_equal_not() {
+        let r = mel_evaluate_to_result!(
+            "a !ipmatch 192.168.0.1",
+            "a",
+            Type::IPAddress,
+            Value::IPAddress((IpAddr::V4(Ipv4Addr::from_octets([192, 168, 8, 5])), None))
+        )
+        .expect("Could not interpret");
+
+        assert_matches!(r.val, Some(Value::Boolean(true)));
+    }
+
+    #[test]
+    fn test_interp_ip_address_comparison_both_have_netmasks() {
+        let r = mel_evaluate_to_result!(
+            "a ipmatch 192.168.0.1/24",
+            "a",
+            Type::IPAddress,
+            Value::IPAddress((
+                IpAddr::V4(Ipv4Addr::from_octets([192, 168, 8, 5])),
+                Some(16),
+            ))
+        )
+        .expect("Could not interpret");
+
+        assert_matches!(r.val, Some(Value::Boolean(true)));
+    }
+
+    #[test]
+    fn test_interp_ip_address_comparison_left_operand_has_netmask() {
+        let r = mel_evaluate_to_result!(
+            "a ipmatch 192.168.0.0",
+            "a",
+            Type::IPAddress,
+            Value::IPAddress((
+                IpAddr::V4(Ipv4Addr::from_octets([192, 168, 8, 5])),
+                Some(16),
+            ))
+        )
+        .expect("Could not interpret");
+
+        assert_matches!(r.val, Some(Value::Boolean(true)));
     }
 }
 

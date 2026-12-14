@@ -104,7 +104,7 @@ pub enum Value {
     Boolean(bool),
     #[serde(skip)]
     Regex(Regex),
-    IPAddress(IpAddr),
+    IPAddress((IpAddr, Option<usize>)),
     #[serde(skip)]
     Function(Arc<dyn BuiltinFunction>),
     Struct(StructValue),
@@ -148,7 +148,15 @@ impl Display for Value {
             Value::String(s) => write!(f, "{s}"),
             Value::Boolean(b) => write!(f, "{b}"),
             Value::Regex(regex) => write!(f, "{regex}"),
-            Value::IPAddress(ip_addr) => write!(f, "{ip_addr}"),
+            Value::IPAddress((ip_addr, maybe_nm)) => write!(
+                f,
+                "{ip_addr}{}",
+                if let Some(nm) = maybe_nm {
+                    format!("/{nm}")
+                } else {
+                    "".to_string()
+                }
+            ),
             Value::Function(bft) => write!(f, "Function: {}", bft.name()),
             Value::Struct(struct_value) => write!(f, "{}", struct_value),
             Value::ArgumentList(typed_values) => write!(
@@ -172,7 +180,7 @@ impl From<&CompiledConstant> for Value {
             CompiledConstant::Real(r) => Value::Real(*r),
             CompiledConstant::String(s) => Value::String(s.clone()),
             CompiledConstant::Boolean(b) => Value::Boolean(*b),
-            CompiledConstant::IPAddress(ip) => Value::IPAddress(*ip),
+            CompiledConstant::IPAddress(ip_and_nm) => Value::IPAddress(*ip_and_nm),
         }
     }
 }

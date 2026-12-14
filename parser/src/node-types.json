@@ -141,6 +141,10 @@
           "named": true
         },
         {
+          "type": "not_ipmatch",
+          "named": true
+        },
+        {
           "type": "or",
           "named": true
         },
@@ -459,6 +463,10 @@
   },
   {
     "type": "not",
+    "named": true
+  },
+  {
+    "type": "not_ipmatch",
     "named": true
   },
   {

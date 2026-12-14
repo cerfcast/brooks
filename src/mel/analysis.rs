@@ -19,7 +19,7 @@
 
 use std::{
     fmt::{Debug, Display},
-    net::IpAddr,
+    net::{IpAddr, Ipv4Addr},
     sync::Arc,
 };
 
@@ -27,7 +27,7 @@ use crate::{
     common::TextLocation,
     environment::scope::Scopes,
     mel::{
-        ast::{PrefixExpr, PrefixOperator, RealLiteral},
+        ast::{ComparisonOperator::NIP, PrefixExpr, PrefixOperator, RealLiteral},
         error::{AnalysisAssertions, AnalysisError, AnalysisLocatableError, AnalysisPreconditions},
         types::{ArgumentTypeList, ParamsTypeCheckerError, ParamsTypeCheckerGenerator},
     },
@@ -57,7 +57,7 @@ pub enum CompiledConstant {
     Real(f64),
     String(String),
     Boolean(bool),
-    IPAddress(IpAddr),
+    IPAddress((IpAddr, Option<usize>)),
 }
 
 #[derive(Debug, Clone)]
@@ -367,6 +367,7 @@ impl AstVisitor<MelAnalysisContext, (), AnalysisLocatableError> for MelTypeCheck
             BinaryInfixOperator::Logic(_) => (vec![Type::Boolean], Type::Boolean),
             BinaryInfixOperator::Comparison(Re) => (vec![Type::Regex, Type::String], Type::Boolean),
             BinaryInfixOperator::Comparison(IP) => (vec![Type::IPAddress], Type::Boolean),
+            BinaryInfixOperator::Comparison(NIP) => (vec![Type::IPAddress], Type::Boolean),
             BinaryInfixOperator::Comparison(_) => (
                 vec![Type::Boolean, Type::String, Type::Integer, Type::Real],
                 Type::Boolean,
@@ -2081,6 +2082,55 @@ impl ConstEvaluator {
             || !matches!(op, ast::BinaryInfixOperator::Comparison(_))
     }
 
+    fn evaluate_ip_comparison(
+        left: &CompiledConstant,
+        left_type: Type,
+        right: &CompiledConstant,
+        right_type: Type,
+        equal: bool,
+    ) -> Result<CompiledConstant, Box<AnalysisError>> {
+        let left = if let CompiledConstant::IPAddress(l) = left {
+            l
+        } else {
+            return Err(AnalysisError::Mismatch(Type::IPAddress, left_type).into());
+        };
+        let right = if let CompiledConstant::IPAddress(r) = right {
+            r
+        } else {
+            return Err(AnalysisError::Mismatch(Type::IPAddress, right_type).into());
+        };
+
+        let (left, right) = match (left, right) {
+            ((IpAddr::V4(left), left_nm), (IpAddr::V4(right), right_nm)) => {
+                // Mask off the netmask bits from the right operand on both
+                // IP addresses to the make the "in the network" comparison
+                // a simple equality comparison.
+
+                // Also, mask off the netmask bits from the left operand (first!)
+                let left_bits = left.to_bits()
+                    & (!((1u32 << (32 - left_nm.unwrap_or(32))) - 1))
+                    & (!((1u32 << (32 - right_nm.unwrap_or(32))) - 1));
+
+                let right_bits = right.to_bits() & (!((1u32 << (32 - right_nm.unwrap_or(32))) - 1));
+
+                (
+                    IpAddr::V4(Ipv4Addr::from_bits(left_bits)),
+                    IpAddr::V4(Ipv4Addr::from_bits(right_bits)),
+                )
+            }
+            ((IpAddr::V6(left), None), (IpAddr::V6(right), _)) => {
+                (IpAddr::V6(*left), IpAddr::V6(*right))
+            }
+            _ => return Ok(CompiledConstant::Boolean(false)),
+        };
+
+        Ok(CompiledConstant::Boolean(if equal {
+            left == right
+        } else {
+            left != right
+        }))
+    }
+
     fn evaluate_binary_expr(
         left: &CompiledConstant,
         left_type: Type,
@@ -2090,17 +2140,10 @@ impl ConstEvaluator {
     ) -> Result<CompiledConstant, Box<AnalysisError>> {
         match op {
             ast::BinaryInfixOperator::Comparison(IP) => {
-                let left = if let CompiledConstant::IPAddress(l) = left {
-                    l
-                } else {
-                    return Err(AnalysisError::Mismatch(Type::IPAddress, left_type).into());
-                };
-                let right = if let CompiledConstant::IPAddress(r) = right {
-                    r
-                } else {
-                    return Err(AnalysisError::Mismatch(Type::IPAddress, right_type).into());
-                };
-                Ok(CompiledConstant::Boolean(left == right))
+                Self::evaluate_ip_comparison(left, left_type, right, right_type, true)
+            }
+            ast::BinaryInfixOperator::Comparison(NIP) => {
+                Self::evaluate_ip_comparison(left, left_type, right, right_type, false)
             }
             ast::BinaryInfixOperator::Comparison(_) => {
                 Err(AnalysisError::OptimizationNotSupported("Comparison operator".into()).into())
@@ -2340,16 +2383,21 @@ impl AstVisitor<MelAnalysisContext, (), AnalysisLocatableError> for MelOptimizer
                     constant: None,
                 },
             ))),
-            (ip @ ast::Literal::IPAddress(IPAddressLiteral { literal: ipl }), location, _) => {
-                Ok(context.update_expr(Expr::Literal(
-                    ip.clone(),
-                    location.clone(),
-                    Analyzed {
-                        tipe: Type::IPAddress,
-                        constant: Some(CompiledConstant::IPAddress(*ipl)),
-                    },
-                )))
-            }
+            (
+                ip @ ast::Literal::IPAddress(IPAddressLiteral {
+                    literal: ipl,
+                    nm: ip_nm,
+                }),
+                location,
+                _,
+            ) => Ok(context.update_expr(Expr::Literal(
+                ip.clone(),
+                location.clone(),
+                Analyzed {
+                    tipe: Type::IPAddress,
+                    constant: Some(CompiledConstant::IPAddress((*ipl, *ip_nm))),
+                },
+            ))),
         }
     }
 
