@@ -17,27 +17,15 @@
 
 use std::fmt::Debug;
 
-#[derive(Debug, Clone, Default, PartialEq)]
+use crate::cdni::logging::record::LogRecordType;
+
+#[derive(Debug, Clone)]
 pub enum Format {
-    #[default]
-    CdniLf1,
+    CdniLf1(LogRecordType),
 }
 
 /// By implementing this trait, an object signals it can serialize [`S`] to certain logging record formats
 pub trait LoggingSerializable<E, S>: Debug + Clone {
     fn serialize(&self, span: &S, format: Format) -> Result<String, E>;
     fn supports_format(&self, format: Format) -> bool;
-}
-
-pub enum LogRecordRawFieldType {
-    String,
-    Bool,
-    Float,
-    Unsigned,
-    Date,
-    Time,
-}
-/// By implementing this trait, a type signals that it can describe its fields in terms of their [`LogRecordRawFieldType`] type.
-pub trait LogRecordDescribableRaw {
-    fn introspect() -> Vec<(String, LogRecordRawFieldType)>;
 }

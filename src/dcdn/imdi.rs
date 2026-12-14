@@ -21,6 +21,7 @@ use std::time::Instant;
 
 use reqwest::ResponseBuilderExt;
 
+use crate::cdni::logging::field::LoggingFieldValue;
 use crate::cdni::logging::record::LogRecord;
 use crate::dcdn::error::{ImdInterpretError, ImdInterpretResult};
 use crate::dcdn::interpret::{Error, MetadataInformationResultElements, Stages, size_of_response};
@@ -333,24 +334,56 @@ pub fn interpret_interconnection_metadata(
         (None, None, None)
     };
 
-    let lr = LogRecord {
-        datetime: Some(chrono::Utc::now()),
-        time_taken: Some(time_taken.elapsed()),
-        protocol: Some(protocol),
-        c_groupid: Some(c_groupid),
-        s_ip,
-        s_port,
-        s_hostname,
-        s_ccid: None,
-        s_sid: None,
-        u_uri: Some(u_uri),
-        cs_uri: Some(cs_uri),
-        cs_method: Some(cs_method),
-        sc_status: Some(sc_status),
-        sc_total_bytes: Some(sc_total_bytes),
-        sc_entity_bytes: Some(sc_entity_bytes),
-        sc_cached: Some(false),
+    let lr = LogRecord::new();
+
+    let lr = lr.add_field(
+        "date",
+        LoggingFieldValue::Date(chrono::Utc::now().date_naive()),
+    );
+    let lr = lr.add_field(
+        "time-taken",
+        LoggingFieldValue::Unsigned(time_taken.elapsed().as_secs() as usize),
+    );
+    let lr = lr.add_field("time", LoggingFieldValue::Time(chrono::Utc::now().time()));
+    let lr = lr.add_field("c-groupid", LoggingFieldValue::String(c_groupid));
+    let lr = if let Some(ip) = s_ip {
+        lr.add_field("s-ip", LoggingFieldValue::Address(ip))
+    } else {
+        lr
+    };
+    let lr = if let Some(hostname) = s_hostname {
+        lr.add_field("s-hostname", LoggingFieldValue::String(hostname))
+    } else {
+        lr
+    };
+    let lr = if let Some(port) = s_port {
+        lr.add_field("s-port", LoggingFieldValue::Unsigned(port as usize))
+    } else {
+        lr
     };
 
+    let lr = lr.add_field(
+        "cs-method",
+        LoggingFieldValue::String(cs_method.to_string()),
+    );
+    let lr = lr.add_field("cs-uri", LoggingFieldValue::String(cs_uri.to_string()));
+    let lr = lr.add_field("u-uri", LoggingFieldValue::String(u_uri.to_string()));
+    let lr = lr.add_field(
+        "protocol",
+        LoggingFieldValue::String(format!("{:?}", protocol)),
+    );
+    let lr = lr.add_field(
+        "sc-status",
+        LoggingFieldValue::Unsigned(sc_status.as_u16() as usize),
+    );
+    let lr = lr.add_field(
+        "sc-total-bytes",
+        LoggingFieldValue::Unsigned(sc_total_bytes),
+    );
+    let lr = lr.add_field(
+        "sc-entity-bytes",
+        LoggingFieldValue::Unsigned(sc_entity_bytes),
+    );
+    let lr = lr.add_field("s-cached", LoggingFieldValue::Bool(false));
     Ok((response.status(), *response, log, Some(lr)))
 }

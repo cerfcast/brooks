@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::{
-    cdni::{self, imd::spec::HostMetadata, logging::record::LogRecordRaw},
+    cdni::{self, imd::spec::HostMetadata, logging::record::LogRecord},
     environment::scope::Scopes,
     mel::types::Type,
     verifying::verify::CdniVerificationKey,
@@ -129,7 +129,7 @@ pub struct HmdsDomainMessageQuery {
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct HmdsDomainMessageLog {
-    pub log: LogRecordRaw,
+    pub log: LogRecord,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -199,15 +199,13 @@ pub async fn post_log_hmds(
     log: &cdni::logging::record::LogRecord,
     config: &HmdsServerConfiguration,
 ) -> io::Result<()> {
-    let log_raw: LogRecordRaw = log.into();
-
     #[cfg(all(unix, not(feature = "disable-domain")))]
     if config.is_domain() {
-        return post_log_hmds_domain(&log_raw, config.path.as_ref().unwrap().as_path()).await;
+        return post_log_hmds_domain(log, config.path.as_ref().unwrap().as_path()).await;
     }
 
     if config.is_http() {
-        return post_log_hmds_http(&log_raw, config.url.as_ref().unwrap()).await;
+        return post_log_hmds_http(log, config.url.as_ref().unwrap()).await;
     } else {
         Err(io::Error::other(
             "Posting logs to HMDS over HTTP is the only supported option and configuration is missing",
@@ -216,7 +214,7 @@ pub async fn post_log_hmds(
 }
 
 async fn post_log_hmds_http(
-    log: &cdni::logging::record::LogRecordRaw,
+    log: &cdni::logging::record::LogRecord,
     server: &Uri,
 ) -> io::Result<()> {
     let post_log_uri =
@@ -275,7 +273,7 @@ pub mod hmds_domain_communication {
     };
 
     pub(crate) async fn post_log_hmds_domain(
-        log: &logging::record::LogRecordRaw,
+        log: &logging::record::LogRecord,
         server_path: &Path,
     ) -> io::Result<()> {
         let log_message = serde_json::to_string(&HmdsDomainMessage {

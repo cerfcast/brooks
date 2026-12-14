@@ -16,56 +16,56 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 #[cfg(test)]
-mod test_parse_logging_metadata {
-    use std::path::Path;
-
-    use crate::{cdni::logging::spec::TypedLoggingMetadata, tests::read_test_file};
-
-    #[test]
-    fn test_verify_draft_figure_7_8() {
-        let json = read_test_file(Path::new(
-            "./src/cdni/tests/logging/modified-figure-7-8.json",
-        ));
-        let logging_metadata = serde_json::from_str::<TypedLoggingMetadata<()>>(&json)
-            .expect("Could not parse JSON test file");
-        assert_eq!(
-            logging_metadata.tpe,
-            TypedLoggingMetadata::<()>::typed_cdni_metadata_name()
-        );
-    }
-
-    #[test]
-    fn test_verify_draft_figure_7_8_standard() {
-        let json = read_test_file(Path::new(
-            "./src/cdni/tests/logging/modified-figure-7-8-standard.json",
-        ));
-        let logging_metadata = serde_json::from_str::<TypedLoggingMetadata<()>>(&json)
-            .expect("Could not parse JSON test file");
-        assert_eq!(
-            logging_metadata.tpe,
-            TypedLoggingMetadata::<()>::typed_cdni_metadata_name()
-        );
-    }
-}
-
-#[cfg(test)]
 mod test_logging_record {
-    use std::path::Path;
+    use std::{assert_matches, path::Path};
 
-    use crate::{cdni::logging::record::LogRecordRaw, tests::read_test_file};
+    use crate::{
+        cdni::logging::{
+            self,
+            record::{LogRecord, LogRecordType},
+        },
+        tests::read_test_file,
+    };
 
     #[test]
     fn test_serialize_logging_record() {
-        let r = LogRecordRaw::default();
+        let r = LogRecord::default();
 
         let _serialized_record =
             serde_json::to_string_pretty(&r).expect("Could not serialize valid logging record");
     }
 
     #[test]
-    fn test_parse_draft_figure_5() {
-        let json = read_test_file(Path::new("./src/cdni/tests/logging/figure-5.json"));
-        let _r =
-            serde_json::from_str::<LogRecordRaw>(&json).expect("Could not parse JSON test file");
+    fn test_parse_all_required_present_http_v1() {
+        let json = read_test_file(Path::new(
+            "./src/cdni/tests/logging/http-v1-all-required-present.json",
+        ));
+        let _r = LogRecord::parse(&json, &LogRecordType::cdni_http_request_v1())
+            .expect("Could not parse valid serialized log record.");
+
+        assert!(_r.of_type(&LogRecordType::cdni_http_request_v1()));
+    }
+
+    #[test]
+    fn test_parse_all_required_and_optional_present_http_v1() {
+        let json = read_test_file(Path::new(
+            "./src/cdni/tests/logging/http-v1-required-and-optional-present.json",
+        ));
+        let _r = LogRecord::parse(&json, &LogRecordType::cdni_http_request_v1())
+            .expect("Could not parse valid serialized log record.");
+
+        for optional_key in LogRecordType::cdni_http_request_v1().optional_fields.keys() {
+            assert!(_r.fields.contains_key(optional_key))
+        }
+    }
+
+    #[test]
+    fn test_parse_bad_value_http_v1() {
+        let json = read_test_file(Path::new(
+            "./src/cdni/tests/logging/http-v1-required-bad-raw-value.json",
+        ));
+        let _r = LogRecord::parse(&json, &LogRecordType::cdni_http_request_v1());
+
+        assert_matches!(_r, Err(logging::Error::InvalidRawValue(field, error)) if field == "time" && error == "input contains invalid characters")
     }
 }

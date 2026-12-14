@@ -19,6 +19,7 @@
 
 use std::fmt::Display;
 
+pub mod field;
 pub mod record;
 pub mod spec;
 

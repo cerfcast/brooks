@@ -15,120 +15,159 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-use chrono::{DateTime, Utc};
+use chrono::Utc;
 use http::Version;
 use serde::{Deserialize, Serialize};
-use std::{
-    net::{self, IpAddr},
-    str::FromStr,
-    time::Duration,
+use serde_json::Value;
+use std::{collections::HashMap, net::IpAddr, str::FromStr};
+
+use crate::cdni::logging::{
+    self,
+    Error::{self, InvalidRawValue},
+    field::{LoggingFieldType, LoggingFieldValue},
 };
 
-use crate::cdni::logging::Error;
+#[derive(Debug, Clone)]
+pub struct LogRecordType {
+    pub required_fields: HashMap<String, LoggingFieldType>,
+    pub optional_fields: HashMap<String, LoggingFieldType>,
+}
+
+impl LogRecordType {
+    pub fn cdni_http_request_v1() -> Self {
+        let mut required_fields: HashMap<String, LoggingFieldType> = HashMap::new();
+        let mut optional_fields: HashMap<String, LoggingFieldType> = HashMap::new();
+
+        required_fields.insert("date".to_string(), LoggingFieldType::Date);
+        required_fields.insert("time".to_string(), LoggingFieldType::Time);
+        required_fields.insert("time-taken".to_string(), LoggingFieldType::Decimal);
+        required_fields.insert("c-groupid".to_string(), LoggingFieldType::String);
+        required_fields.insert("cs-method".to_string(), LoggingFieldType::String);
+        required_fields.insert("u-uri".to_string(), LoggingFieldType::String);
+        required_fields.insert("protocol".to_string(), LoggingFieldType::String);
+        required_fields.insert("sc-status".to_string(), LoggingFieldType::Unsigned);
+        required_fields.insert("sc-total-bytes".to_string(), LoggingFieldType::Unsigned);
+        required_fields.insert("sc-entity-bytes".to_string(), LoggingFieldType::Unsigned);
+
+        optional_fields.insert("cs-uri".to_string(), LoggingFieldType::String);
+        optional_fields.insert("s-cached".to_string(), LoggingFieldType::Bool);
+        optional_fields.insert("s-ip".to_string(), LoggingFieldType::Address);
+        optional_fields.insert("s-hostname".to_string(), LoggingFieldType::String);
+        optional_fields.insert("s-port".to_string(), LoggingFieldType::Unsigned);
+        optional_fields.insert("s-ccid".to_string(), LoggingFieldType::String);
+        optional_fields.insert("s-sid".to_string(), LoggingFieldType::String);
+
+        LogRecordType {
+            required_fields,
+            optional_fields,
+        }
+    }
+}
+
+pub struct LogRecordTypes {
+    types: HashMap<String, LogRecordType>,
+}
 
 #[derive(Debug, Clone, Deserialize, Serialize, Default)]
-pub struct LogRecordRaw {
-    pub date: Option<String>,
-    pub time: Option<String>,
-    #[serde(rename = "time-taken")]
-    pub time_taken: Option<f64>,
+pub struct LogRecord {
+    #[serde(flatten)]
+    pub fields: HashMap<String, LoggingFieldValue>,
+}
 
-    #[serde(rename = "protocol")]
-    pub protocol: Option<String>,
+impl LogRecord {
+    pub fn new() -> Self {
+        LogRecord {
+            fields: Default::default(),
+        }
+    }
 
-    #[serde(rename = "c-groupid")]
-    pub c_groupid: Option<String>,
+    pub fn parse(source: &str, ty: &LogRecordType) -> Result<Self, logging::Error> {
+        #[derive(Deserialize)]
+        struct LogRecordOutline {
+            #[serde(flatten)]
+            pub fields: HashMap<String, Value>,
+        }
+        let outline = serde_json::from_str::<LogRecordOutline>(source)
+            .expect("Could not parse JSON test file");
 
-    #[serde(rename = "s-ip")]
-    pub s_ip: Option<String>,
-    #[serde(rename = "s-port")]
-    pub s_port: Option<usize>,
-    #[serde(rename = "s-hostname")]
-    pub s_hostname: Option<String>,
+        let mut fields = HashMap::<String, LoggingFieldValue>::new();
 
-    #[serde(rename = "s-ccid")]
-    pub s_ccid: Option<String>,
-    #[serde(rename = "s-sid")]
-    pub s_sid: Option<String>,
+        for (name, ty) in ty.required_fields.iter().chain(ty.optional_fields.iter()) {
+            if let Some(json_value) = outline.fields.get(name) {
+                let value = match ty {
+                    LoggingFieldType::String => {
+                        let rv: String = serde_json::from_value(json_value.clone())
+                            .map_err(|e| InvalidRawValue(name.to_string(), e.to_string()))?;
+                        LoggingFieldValue::String(rv)
+                    }
+                    LoggingFieldType::Bool => {
+                        let rv: bool = serde_json::from_value(json_value.clone())
+                            .map_err(|e| InvalidRawValue(name.to_string(), e.to_string()))?;
+                        LoggingFieldValue::Bool(rv)
+                    }
+                    LoggingFieldType::Float => {
+                        let rv: f64 = serde_json::from_value(json_value.clone())
+                            .map_err(|e| InvalidRawValue(name.to_string(), e.to_string()))?;
+                        LoggingFieldValue::Float(rv)
+                    }
+                    LoggingFieldType::Unsigned => {
+                        let rv: usize = serde_json::from_value(json_value.clone())
+                            .map_err(|e| InvalidRawValue(name.to_string(), e.to_string()))?;
+                        LoggingFieldValue::Unsigned(rv)
+                    }
+                    LoggingFieldType::Address => {
+                        let rv: IpAddr = serde_json::from_value(json_value.clone())
+                            .map_err(|e| InvalidRawValue(name.to_string(), e.to_string()))?;
+                        LoggingFieldValue::Address(rv)
+                    }
+                    LoggingFieldType::Date => {
+                        let rv: chrono::prelude::NaiveDate =
+                            serde_json::from_value(json_value.clone())
+                                .map_err(|e| InvalidRawValue(name.to_string(), e.to_string()))?;
+                        LoggingFieldValue::Date(rv)
+                    }
+                    LoggingFieldType::Time => {
+                        let rv: chrono::prelude::NaiveTime =
+                            serde_json::from_value(json_value.clone())
+                                .map_err(|e| InvalidRawValue(name.to_string(), e.to_string()))?;
+                        LoggingFieldValue::Time(rv)
+                    }
+                    LoggingFieldType::Decimal => {
+                        let rv: f64 = serde_json::from_value(json_value.clone())
+                            .map_err(|e| InvalidRawValue(name.to_string(), e.to_string()))?;
+                        LoggingFieldValue::Decimal(rv)
+                    }
+                };
+                fields.insert(name.to_string(), value);
+            }
+        }
 
-    #[serde(rename = "u-uri")]
-    pub u_uri: Option<String>,
+        Ok(Self { fields })
+    }
 
-    #[serde(rename = "cs-uri")]
-    pub cs_uri: Option<String>,
-    #[serde(rename = "cs-method")]
-    pub cs_method: Option<String>,
+    pub fn add_field(mut self, name: &str, value: LoggingFieldValue) -> Self {
+        self.fields.insert(name.to_string(), value);
+        LogRecord {
+            fields: self.fields,
+        }
+    }
 
-    #[serde(rename = "sc-status")]
-    pub sc_status: Option<String>,
-    #[serde(rename = "sc-total-bytes")]
-    pub sc_total_bytes: Option<usize>,
-    #[serde(rename = "sc-entity-bytes")]
-    pub sc_entity_bytes: Option<usize>,
-    #[serde(rename = "sc-cached")]
-    pub sc_cached: Option<bool>,
+    /// Whether the LogRecord meets the requirements of a given type.
+    pub fn of_type(&self, ty: &LogRecordType) -> bool {
+        ty.required_fields.iter().all(|(name, ty)| {
+            if let Some(value) = self.fields.get(name) {
+                &Into::<LoggingFieldType>::into(value) == ty
+            } else {
+                false
+            }
+        })
+    }
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct LogRecordMetadata {
     pub complete: chrono::DateTime<Utc>,
     pub log: LogRecord,
-}
-
-/// See [`LogRecordRaw`].
-#[derive(Debug, Clone, Default)]
-pub struct LogRecord {
-    pub datetime: Option<chrono::DateTime<Utc>>,
-    pub time_taken: Option<Duration>,
-
-    pub protocol: Option<http::Version>,
-
-    pub c_groupid: Option<String>,
-
-    pub s_ip: Option<net::IpAddr>,
-    pub s_port: Option<u16>,
-    pub s_hostname: Option<String>,
-    pub s_sid: Option<String>,
-    pub s_ccid: Option<String>,
-
-    pub u_uri: Option<http::Uri>,
-
-    pub cs_uri: Option<http::Uri>,
-    pub cs_method: Option<http::method::Method>,
-
-    pub sc_status: Option<http::StatusCode>,
-    pub sc_total_bytes: Option<usize>,
-    pub sc_entity_bytes: Option<usize>,
-    pub sc_cached: Option<bool>,
-}
-
-impl From<&LogRecord> for LogRecordRaw {
-    fn from(value: &LogRecord) -> Self {
-        LogRecordRaw {
-            date: value.datetime.map(|f| f.date_naive().to_string()),
-            time: value.datetime.map(|f| f.time().to_string()),
-            time_taken: value.time_taken.map(|f| f.as_secs_f64()),
-            protocol: value.protocol.as_ref().map(|f| format!("{:?}", f)),
-            c_groupid: value.c_groupid.clone(),
-
-            s_ip: value.s_ip.map(|f| f.to_string()),
-            s_port: value.s_port.map(|f| f as usize),
-            s_hostname: value.s_hostname.as_ref().map(|f| f.to_string()),
-
-            s_sid: value.s_sid.as_ref().map(|f| f.to_string()),
-            s_ccid: value.s_ccid.as_ref().map(|f| f.to_string()),
-
-            u_uri: value.u_uri.as_ref().map(|f| f.to_string()),
-
-            cs_uri: value.cs_uri.as_ref().map(|f| f.to_string()),
-            cs_method: value.cs_method.as_ref().map(|f| f.to_string()),
-
-            sc_status: value.sc_status.map(|f| f.as_u16().to_string()),
-            sc_total_bytes: value.sc_total_bytes,
-            sc_entity_bytes: value.sc_entity_bytes,
-            sc_cached: value.sc_cached,
-        }
-    }
 }
 
 struct ParsableHttpProtocol(http::Version);
@@ -177,82 +216,5 @@ impl FromStr for ParsableHttpProtocol {
                 format!("{v} is not a valid HTTP version number"),
             )),
         }
-    }
-}
-
-impl TryFrom<LogRecordRaw> for LogRecord {
-    type Error = Error;
-
-    fn try_from(value: LogRecordRaw) -> Result<Self, Self::Error> {
-        Ok(LogRecord {
-            datetime: match (value.date, value.time) {
-                (Some(date), Some(time)) => Some(
-                    DateTime::parse_from_rfc3339(&format!("{}T{}Z", date, time))
-                        .map_err(|e| Error::InvalidRawValue("time".to_string(), e.to_string()))?
-                        .into(),
-                ),
-                _ => None,
-            },
-            time_taken: value.time_taken.map(Duration::from_secs_f64),
-
-            protocol: match value.protocol {
-                Some(protocol) => Some(protocol.parse::<ParsableHttpProtocol>()?.0),
-                None => None,
-            },
-            c_groupid: value.c_groupid,
-
-            s_hostname: value.s_hostname,
-            s_ip: match value.s_ip {
-                Some(ip) => Some(
-                    ip.parse::<IpAddr>()
-                        .map_err(|f| Error::InvalidRawValue("s_ip".to_string(), f.to_string()))?,
-                ),
-                None => None,
-            },
-            s_port: match value.s_port {
-                Some(port) => Some(
-                    TryInto::<u16>::try_into(port)
-                        .map_err(|f| Error::InvalidRawValue("s_port".to_string(), f.to_string()))?,
-                ),
-                None => None,
-            },
-            s_ccid: value.s_ccid,
-            s_sid: value.s_sid,
-            u_uri: match value.u_uri.map(|f| http::Uri::from_str(&f)) {
-                Some(res) => Some(
-                    res.map_err(|f| Error::InvalidRawValue("u_uri".to_string(), f.to_string()))?,
-                ),
-                None => None,
-            },
-
-            cs_uri: match value.cs_uri.map(|f| http::Uri::from_str(&f)) {
-                Some(res) => Some(
-                    res.map_err(|f| Error::InvalidRawValue("cs_uri".to_string(), f.to_string()))?,
-                ),
-                None => None,
-            },
-
-            cs_method: match value.cs_method.map(|f| http::Method::from_str(&f)) {
-                Some(res) => {
-                    Some(res.map_err(|f| {
-                        Error::InvalidRawValue("cs_method".to_string(), f.to_string())
-                    })?)
-                }
-                None => None,
-            },
-
-            sc_status: match value.sc_status.map(|f| http::StatusCode::from_str(&f)) {
-                Some(res) => {
-                    Some(res.map_err(|f| {
-                        Error::InvalidRawValue("sc_status".to_string(), f.to_string())
-                    })?)
-                }
-                None => None,
-            },
-            sc_total_bytes: value.sc_total_bytes,
-            sc_entity_bytes: value.sc_entity_bytes,
-
-            sc_cached: value.sc_cached,
-        })
     }
 }

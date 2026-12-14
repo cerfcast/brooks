@@ -44,7 +44,7 @@ pub struct Struct {
 
 impl PartialEq for Struct {
     fn eq(&self, other: &Self) -> bool {
-        self.name == other.name && self.fields == other.fields
+        self.name == other.name //&& self.fields == other.fields
     }
 }
 

@@ -1,0 +1,12 @@
+{
+  "date": "2013-05-17",
+  "time": "00:38:06.825",
+  "time-taken": 0.1672938865,
+  "c-groupid": "NONE",
+  "cs-method": "GET",
+  "u-uri": "https://cdn.example.com/assets/b874bc5b/index.m3u8",
+  "protocol": "HTTP1/1",
+  "sc-status": 200,
+  "sc-total-bytes": 1784,
+  "sc-entity-bytes": 1780
+}
