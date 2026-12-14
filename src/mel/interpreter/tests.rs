@@ -135,6 +135,7 @@ mod interpreter_tests {
 
     #[test]
     fn test_mel_evaluation() {
+        mel_evaluation_test!("true or false and false", Value::Boolean(true));
         mel_evaluation_test!("5 < 5", Value::Boolean(false));
         mel_evaluation_test!("5 == 5", Value::Boolean(true));
         mel_evaluation_test!("5 + 5", Value::Integer(10));
@@ -194,6 +195,18 @@ mod interpreter_tests {
             Some(
                 Value::String(s),
             ) if s == "Hello");
+    }
+
+    #[test]
+    fn test_boolean_logic_precedence_regression() {
+        let r = mel_evaluate_to_result!(
+            "a or false and false",
+            "a",
+            Type::Boolean,
+            Value::Boolean(true)
+        )
+        .expect("Could not interpret");
+        assert_matches!(r.val, Some(Value::Boolean(true)))
     }
 
     #[test]

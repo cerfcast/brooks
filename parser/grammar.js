@@ -19,13 +19,14 @@
 
 const precedences = {
   TERNARY: 1,
-  LOGIC: 2,
-  COMPARISON: 3,
-  CONCAT: 4,
-  ADDITIVE: 5,
-  MULTIPLICATIVE: 6,
-  UNARY: 7,
-  MEMBER_ACCESS: 8,
+  LOGIC_OR: 2,
+  LOGIC_AND: 3,
+  COMPARISON: 4,
+  CONCAT: 5,
+  ADDITIVE: 6,
+  MULTIPLICATIVE: 7,
+  UNARY: 8,
+  MEMBER_ACCESS: 9,
 }
 export default grammar({
   name: "mel",
@@ -59,8 +60,8 @@ export default grammar({
 
     binary_expr: $ => choice(
     ...[
-      [$.and, precedences.LOGIC],
-      [$.or, precedences.LOGIC],
+      [$.and, precedences.LOGIC_AND],
+      [$.or, precedences.LOGIC_OR],
 
       [$.lt, precedences.COMPARISON],
       [$.lte, precedences.COMPARISON],
