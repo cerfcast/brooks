@@ -81,8 +81,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: cargo fmt
-  generate-docs:
-    name: Generate Docs
+  generate-docs-build:
+    name: Generate Docs (Build)
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -111,4 +111,17 @@ jobs:
           path: target/doc
       - name: Deploy Docs
         uses: actions/deploy-pages@v5
+  generate-docs-post:
+    name: Generate Docs (Post)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
+    needs: generate-docs-build
+    steps:
+      - name: Deploy Docs
+        uses: actions/deploy-pages@v5
+
 
