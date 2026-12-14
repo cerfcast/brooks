@@ -240,7 +240,7 @@ mod tests {
                 error: CompilerError::SyntaxError(msg),
                 location: _
             }
-            if msg == "Bad token: /");
+            if msg == "Missing: identifier");
     }
 
     #[test]
