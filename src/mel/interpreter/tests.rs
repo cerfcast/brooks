@@ -788,7 +788,7 @@ mod builtin_conversion_function_interpreter_tests {
         builtin_conversion_function_extended_test!(
             IntegerBuiltin {},
             Value::String("abc".to_string()),
-            Value::Nil
+            Value::Integer(0)
         );
 
         builtin_conversion_function_simple_test!(IntegerBuiltin {}, Real, 5.5, Integer, 5);
@@ -1921,6 +1921,61 @@ mod builtin_function_interpreter_tests {
             result.val,
             Some( Value::String(s),
            ) if s == "a=aa&c=cc&d=d"
+        );
+    }
+
+    // add_query_multi("/p?a=1", "a=9,b=2")
+    #[test]
+    fn test_interp_function_call_add_query_multi_blockcast() {
+        let expr = "add_query_multi(\"a=1\", \"a=9,b=2\")";
+
+        let compile_result = compile(expr);
+        let ast = compile_result.expect("Compilation error");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelTypeChecker {};
+
+        let b = Add_Query_MultiBuiltin {};
+
+        let mut context = MelAnalysisContext::default();
+
+        context = context.update_scopes(&context.scopes.insert(
+            &b.name(),
+            Function(
+                b.name(),
+                b.return_type_calculator(),
+                b.params_type_checker(),
+            ),
+        ));
+
+        let result = driver
+            .visit(&ast, &visitor, context)
+            .expect("Could not analyze");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelOptimizer {};
+        let result = driver
+            .visit(&ast, &visitor, result)
+            .expect("Could not analyze");
+
+        let expr = result.expr.expect("Could not get the analyzed expression");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelInterp {};
+        let context = MelInterpContext::default();
+
+        let tv_scopes = Scopes::<Value>::default();
+        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
+        let context = context.update_scopes(&tv_scopes);
+
+        let result = driver
+            .visit(&expr, &visitor, context)
+            .expect("Could not interpret");
+
+        assert_matches!(
+            result.val,
+            Some( Value::String(s),
+           ) if s == "a=9&b=2"
         );
     }
 
