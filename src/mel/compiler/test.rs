@@ -74,6 +74,32 @@ mod tests {
     }
 
     #[test]
+    fn parse_simple_incomplete_binary_expression() {
+        let code = "1 + ";
+        let compile_result = compile(code).expect_err("Could compile code with syntax error");
+
+        assert_matches!(compile_result,
+            CompilerLocatableError {
+                error: CompilerError::SyntaxError(msg),
+                location: _
+            }
+            if msg == "Error: plus");
+    }
+
+    #[test]
+    fn parse_simple_unterminated_string_constant() {
+        let code = "\"a";
+        let compile_result = compile(code).expect_err("Could compile code with syntax error");
+
+        assert_matches!(compile_result,
+            CompilerLocatableError {
+                error: CompilerError::SyntaxError(msg),
+                location: _
+            }
+            if msg == "Unexpected token \"a");
+    }
+
+    #[test]
     fn parse_binary_math_expr2() {
         let code = "a - b";
         let compile_result = compile(code);
