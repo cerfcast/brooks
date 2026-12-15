@@ -51,12 +51,6 @@ pub trait SyntaxVisitor<T>: Sized {
         context: T,
         driver: &SyntaxVisitorDriver,
     ) -> SyntaxVisitorResult<T>;
-    fn visit_error(
-        &self,
-        syntax: Node,
-        context: T,
-        driver: &SyntaxVisitorDriver,
-    ) -> CompilerLocatableError;
     fn visit_expr(
         &self,
         syntax: Node,
@@ -1007,31 +1001,6 @@ impl SyntaxVisitor<MELCompilerContext> for MELCompiler {
         )))
     }
 
-    fn visit_error(
-        &self,
-        syntax: Node,
-        _context: MELCompilerContext,
-        _driver: &SyntaxVisitorDriver,
-    ) -> CompilerLocatableError {
-        // if the node is an error, then the error is really in the child.
-
-        if syntax.is_error()
-            && let Some(child) = syntax.child(0)
-        {
-            self.extract_error(&child)
-        // if the node is missing, then the error is right here.
-        } else if syntax.is_missing() {
-            self.extract_error(&syntax)
-        } else {
-            CompilerLocatableError {
-                error: CompilerError::SyntaxError(
-                    "Unknown syntax error (couldn't get token)".to_string(),
-                ),
-                location: syntax.into(),
-            }
-        }
-    }
-
     fn visit_prefix_expr(
         &self,
         syntax: Node,
@@ -1237,9 +1206,12 @@ impl SyntaxVisitorDriver {
             );
         });
 
-        // Special case for errors.
+        // All error nodes should be handled before doing a walk.
         if node.is_error() || node.is_missing() || node.is_extra() {
-            Err(visitor.visit_error(node, context, self))
+            Err(CompilerLocatableError {
+                error: CompilerError::NoSuchVisitor(node.grammar_name().into()),
+                location: node.into(),
+            })
         } else {
             match hm.get(node.grammar_name()) {
                 Some(callable) => (callable)(visitor, node, context, self),
