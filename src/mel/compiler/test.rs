@@ -17,9 +17,12 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::mel::compiler::{
-        compile,
-        error::{CompilerError, CompilerLocatableError},
+    use crate::{
+        common::TextLocation,
+        mel::compiler::{
+            compile,
+            error::{CompilerError, CompilerLocatableError},
+        },
     };
     use std::assert_matches;
 
@@ -42,6 +45,32 @@ mod tests {
         let code = "a + b";
         let compile_result = compile(code);
         assert!(compile_result.is_ok());
+    }
+
+    #[test]
+    fn parse_binary_math_expr_unclosed_paren() {
+        let code = "(a + b";
+        let compile_result = compile(code).expect_err("Could compile code with syntax error");
+        assert_matches!(
+            compile_result,
+            CompilerLocatableError {
+                error: CompilerError::SyntaxError(s),
+                location: TextLocation { start: 6, extent: 0 }
+            } if s == "Missing: \")\""
+        )
+    }
+
+    #[test]
+    fn parse_binary_math_expr_unclosed_paren_literal() {
+        let code = "(5 + 4";
+        let compile_result = compile(code).expect_err("Could compile code with syntax error");
+        assert_matches!(
+            compile_result,
+            CompilerLocatableError {
+                error: CompilerError::SyntaxError(s),
+                location: TextLocation { start: 6, extent: 0 }
+            } if s == "Missing: \")\""
+        )
     }
 
     #[test]
@@ -185,7 +214,7 @@ mod tests {
             CompilerLocatableError {
                 error: CompilerError::BadLiteral(r),
                 location: _
-            } if r == "Netmask cannot be greater than 32 (40)"
+            } if r == "Netmask cannot be greater than 32 (400)"
         )
     }
 

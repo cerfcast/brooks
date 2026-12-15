@@ -21,6 +21,29 @@ Associativity Check (Simple Binary)
  )
 )
 =================================
+Compilation Failure Check (Simple Binary)
+=================================
+(5 + 2
+---
+(mel
+ (expr
+  (binary_expr
+   (expr
+    (literal
+     (number_literal)
+    )
+   )
+   (plus)
+   (expr
+    (literal
+     (number_literal)
+    )
+   )
+  )
+ (MISSING ")")
+ )
+)
+=================================
 Associativity Check (Simple Binary With Negative)
 =================================
 5 + -2

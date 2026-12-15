@@ -358,7 +358,7 @@ impl BuiltinFunctionInterpreter for IntegerBuiltin {
 
         let result = match arg {
             Value::Nil => Value::Integer(0),
-            Value::String(s) => s.parse().map_or(Value::Nil, Value::Integer),
+            Value::String(s) => s.parse().map_or(Value::Integer(0), Value::Integer),
             v @ Value::Integer(_) => v.clone(),
             Value::Real(r) => Value::Integer(*r as i64),
             Value::Boolean(b) => Value::Integer(if *b { 1 } else { 0 }),

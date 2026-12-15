@@ -236,6 +236,25 @@ impl MELCompiler {
         }
     }
 
+    pub fn find_error_node<'a>(&self, en: Node<'a>) -> Option<Node<'a>> {
+        if en.is_error() || en.is_missing() || en.is_extra() {
+            // In the case of an error node, it is actually in the child.
+            if let Some(child) = en.child(0) {
+                Some(child)
+            } else {
+                Some(en)
+            }
+        } else {
+            let mut walker = en.walk();
+            for child in en.children(&mut walker) {
+                if let Some(error_node) = self.find_error_node(child) {
+                    return Some(error_node);
+                }
+            }
+            None
+        }
+    }
+
     pub fn extract_error(&self, en: &Node) -> CompilerLocatableError {
         let error_tok = en
             .utf8_text(self.source.as_bytes())
@@ -254,7 +273,7 @@ impl MELCompiler {
             let msg = repr.trim_start_matches("MISSING ");
             format!("Missing: {msg}")
         } else {
-            format!("Bad token: {error_tok}")
+            format!("Error: {repr}")
         };
 
         CompilerLocatableError {

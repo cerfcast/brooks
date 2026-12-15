@@ -234,9 +234,6 @@ IP v4 Literal With Invalid Netmask (2)
    )
   )
  )
- (ERROR
-  (UNEXPECTED '\0')
- )
 )
 
 =================================

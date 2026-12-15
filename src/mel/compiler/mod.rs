@@ -41,20 +41,34 @@ pub fn compile(source: &str) -> CompileResult<Expr<()>> {
             error: CompilerError::SyntaxError(format!("Could not parse: {e}")),
             location: TextLocation {
                 start: 0,
-                extent: 0,
+                extent: source.len(),
             },
         })?;
     let result = parser.parse(source, None).ok_or(CompilerLocatableError {
         error: CompilerError::SyntaxError("Could not parse.".to_string()),
         location: TextLocation {
             start: 0,
-            extent: 0,
+            extent: source.len(),
         },
     })?;
 
     let vd = SyntaxVisitorDriver {};
     let sd = MELCompiler::new(source);
     let cc = MELCompilerContext::default();
+
+    if result.root_node().has_error() {
+        if let Some(error_node) = sd.find_error_node(result.root_node()) {
+            return Err(sd.extract_error(&error_node));
+        } else {
+            return Err(CompilerLocatableError {
+                error: CompilerError::SyntaxError("Could not parse.".to_string()),
+                location: TextLocation {
+                    start: 0,
+                    extent: source.len(),
+                },
+            });
+        }
+    }
 
     let result = vd.visit(result.root_node(), &sd, cc)?;
 
@@ -64,7 +78,7 @@ pub fn compile(source: &str) -> CompileResult<Expr<()>> {
             error: CompilerError::EmptyContext,
             location: TextLocation {
                 start: 0,
-                extent: 0,
+                extent: source.len(),
             },
         }),
     }
