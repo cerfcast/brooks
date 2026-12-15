@@ -181,39 +181,22 @@ IP v4 Literal (Invalid)
 =================================
 .8.8.8
 ---
-(mel
- (ERROR
-  (member_access)
-  (expr
-   (literal
-    (real_literal)
-   )
-  )
-  (member_access)
- )
- (expr
-  (literal
-   (number_literal)
-  )
- )
+(ERROR
+ (member_access)
+ (UNEXPECTED '\0')
 )
-
 =================================
 IP v4 Literal (Invalid 2)
 =================================
 a.8.8.8
 ---
 (mel
- (ERROR
-  (identifier)
-  (member_access)
-  (real_literal)
-  (member_access)
- )
  (expr
-  (literal
-   (number_literal)
-  )
+  (identifier)
+ )
+ (ERROR
+  (member_access)
+  (UNEXPECTED '\0')
  )
 )
 =================================
@@ -252,7 +235,7 @@ IP v4 Literal With Invalid Netmask (2)
   )
  )
  (ERROR
-  (number_literal)
+  (UNEXPECTED '\0')
  )
 )
 
@@ -270,5 +253,19 @@ IP v6 Literal
   ) 
  )
 )
+
+=================================
+Negative Integer Literal
+=================================
+-5
+---
+(mel
+ (expr
+  (literal
+   (number_literal)
+  ) 
+ )
+)
+
 
 

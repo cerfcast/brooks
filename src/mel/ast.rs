@@ -227,7 +227,7 @@ pub struct RealLiteral {
 #[derive(Debug, Clone)]
 #[grammar_name(number_literal)]
 pub struct NumberLiteral {
-    pub literal: usize,
+    pub literal: i64,
 }
 
 #[derive(Debug, Clone)]

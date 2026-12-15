@@ -142,6 +142,10 @@ mod interpreter_tests {
         mel_evaluation_test!("5.0 < 10.0", Value::Boolean(true));
         mel_evaluation_test!("5.0 + 5.0", Value::Real(10.0));
         mel_evaluation_test!("5.0 - 5.0", Value::Real(0.0));
+        mel_evaluation_test!("5.0 - -5.0", Value::Real(10.0));
+        mel_evaluation_test!("5 - -5", Value::Integer(10));
+        mel_evaluation_test!("-5.0 - -5.0", Value::Real(0.0));
+        mel_evaluation_test!("-5 - -5", Value::Integer(0));
         mel_evaluation_test!("\"testing\" ~= /tes.*ng/", Value::Boolean(true));
         mel_evaluation_test!("\"testing\" ~= /ts.*ng/", Value::Boolean(false));
         mel_evaluation_test!("true ? 5 : 4", Value::Integer(5));
@@ -321,6 +325,70 @@ mod interpreter_tests {
             ),
             _ => panic!("Expected to find an assertion error, but did not"),
         }
+    }
+
+    #[test]
+    fn test_interp_binary_operation_real_addition() {
+        let r = mel_evaluate_to_result!("a + 5.0", "a", Type::Real, Value::Real(5.0))
+            .expect("Could not interpret");
+
+        assert_matches!(r.val, Some(Value::Real(10.0)));
+    }
+
+    #[test]
+    fn test_interp_binary_operation_real_positive_negative_addition() {
+        let r = mel_evaluate_to_result!("a + -5.0", "a", Type::Real, Value::Real(5.0))
+            .expect("Could not interpret");
+
+        assert_matches!(r.val, Some(Value::Real(0.0)));
+    }
+
+    #[test]
+    fn test_interp_binary_operation_real_negative_positive_addition() {
+        let r = mel_evaluate_to_result!("a + 5.0", "a", Type::Real, Value::Real(-5.0))
+            .expect("Could not interpret");
+
+        assert_matches!(r.val, Some(Value::Real(0.0)));
+    }
+
+    #[test]
+    fn test_interp_binary_operation_real_negative_negative_addition() {
+        let r = mel_evaluate_to_result!("a + -5.0", "a", Type::Real, Value::Real(-5.0))
+            .expect("Could not interpret");
+
+        assert_matches!(r.val, Some(Value::Real(-10.0)));
+    }
+
+    #[test]
+    fn test_interp_binary_operation_integer_addition() {
+        let r = mel_evaluate_to_result!("a + 5", "a", Type::Integer, Value::Integer(5))
+            .expect("Could not interpret");
+
+        assert_matches!(r.val, Some(Value::Integer(10)));
+    }
+
+    #[test]
+    fn test_interp_binary_operation_integer_positive_negative_addition() {
+        let r = mel_evaluate_to_result!("a + -5", "a", Type::Integer, Value::Integer(5))
+            .expect("Could not interpret");
+
+        assert_matches!(r.val, Some(Value::Integer(0)));
+    }
+
+    #[test]
+    fn test_interp_binary_operation_integer_negative_positive_addition() {
+        let r = mel_evaluate_to_result!("a + 5", "a", Type::Integer, Value::Integer(-5))
+            .expect("Could not interpret");
+
+        assert_matches!(r.val, Some(Value::Integer(0)));
+    }
+
+    #[test]
+    fn test_interp_binary_operation_integer_negative_negative_addition() {
+        let r = mel_evaluate_to_result!("a + -5", "a", Type::Integer, Value::Integer(-5))
+            .expect("Could not interpret");
+
+        assert_matches!(r.val, Some(Value::Integer(-10)));
     }
 
     #[test]

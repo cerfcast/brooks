@@ -2354,7 +2354,7 @@ impl AstVisitor<MelAnalysisContext, (), AnalysisLocatableError> for MelOptimizer
                     location.clone(),
                     Analyzed {
                         tipe: Type::Integer,
-                        constant: Some(CompiledConstant::Integer(*v as i64)),
+                        constant: Some(CompiledConstant::Integer(*v)),
                     },
                 ))),
             (n @ ast::Literal::Real(RealLiteral { literal: v }), location, _) => Ok(context

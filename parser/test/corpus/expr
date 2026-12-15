@@ -21,6 +21,50 @@ Associativity Check (Simple Binary)
  )
 )
 =================================
+Associativity Check (Simple Binary With Negative)
+=================================
+5 + -2
+---
+(mel
+ (expr
+  (binary_expr
+   (expr
+    (literal
+     (number_literal)
+    )
+   )
+   (plus)
+   (expr
+    (literal
+     (number_literal)
+    )
+   )
+  )
+ )
+)
+=================================
+Associativity Check (Simple Binary With Leading Negative)
+=================================
+-5 + 2
+---
+(mel
+ (expr
+  (binary_expr
+   (expr
+    (literal
+     (number_literal)
+    )
+   )
+   (plus)
+   (expr
+    (literal
+     (number_literal)
+    )
+   )
+  )
+ )
+)
+=================================
 Associativity Check (Left to Right)
 =================================
 5 + 2 - 3

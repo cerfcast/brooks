@@ -107,8 +107,8 @@ export default grammar({
     literal: $ => choice($.string_literal, $.number_literal, $.real_literal, $.boolean_literal, $.regex_literal, $.ip_literal),
     identifier: _ => /[_a-zA-Z][_a-zA-Z0-9]*/,
 
-    number_literal: _ => /[0-9]+/,
-    real_literal: _ => /[0-9]+\.[0-9]+/,
+    number_literal: _ => /(\-)?[0-9]+/,
+    real_literal: _ => /(\-)?[0-9]+\.[0-9]+/,
     string_literal: _ => /"[^"]*"/,
     boolean_literal: _ => choice("true", "false"),
     regex_literal: _ => /\/[\-0-9()*\.+a-z$\^#\\:|\[\]\?A-Z]*\/i?/,

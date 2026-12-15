@@ -172,31 +172,26 @@ impl MelInterp {
                     ast::LogicOperator::Or => Ok(Value::Boolean(*left || *right)),
                 }
             }
-            ast::BinaryInfixOperator::Math(math_operator) => {
-                let left = if let Value::Integer(l) = left {
-                    l
-                } else {
-                    return Err(InterpError::Assertion(
-                        InterpAssertion::TypeMismatch(Type::Integer, left.into()).into(),
-                    )
-                    .into());
-                };
-                let right = if let Value::Integer(r) = right {
-                    r
-                } else {
-                    return Err(InterpError::Assertion(
-                        InterpAssertion::TypeMismatch(Type::Integer, right.into()).into(),
-                    )
-                    .into());
-                };
-                match math_operator {
+            ast::BinaryInfixOperator::Math(math_operator) => match (left, right) {
+                (Value::Integer(left), Value::Integer(right)) => match math_operator {
                     ast::MathOperator::Plus => Ok(Value::Integer(left + right)),
                     ast::MathOperator::Minus => Ok(Value::Integer(left - right)),
                     ast::MathOperator::Multiply => Ok(Value::Integer(left * right)),
                     ast::MathOperator::Divide => Ok(Value::Integer(left / right)),
                     ast::MathOperator::Modulo => Ok(Value::Integer(left % right)),
-                }
-            }
+                },
+                (Value::Real(left), Value::Real(right)) => match math_operator {
+                    ast::MathOperator::Plus => Ok(Value::Real(left + right)),
+                    ast::MathOperator::Minus => Ok(Value::Real(left - right)),
+                    ast::MathOperator::Multiply => Ok(Value::Real(left * right)),
+                    ast::MathOperator::Divide => Ok(Value::Real(left / right)),
+                    ast::MathOperator::Modulo => Ok(Value::Real(left % right)),
+                },
+                (_, _) => Err(InterpError::Assertion(
+                    InterpAssertion::TypeMismatch(left.into(), right.into()).into(),
+                )
+                .into()),
+            },
             ast::BinaryInfixOperator::Concat(_) => {
                 let left = if let Value::String(l) = &left {
                     l
@@ -709,7 +704,7 @@ impl AstVisitor<MelInterpContext, Analyzed, Box<InterpLocatableError>> for MelIn
                 Ok(context.update_val(Some(Value::Boolean(*b == BooleanLiteral::True))))
             }
             (ast::Literal::Number(NumberLiteral { literal: l }), _, _) => {
-                Ok(context.update_val(Some(Value::Integer(*l as i64))))
+                Ok(context.update_val(Some(Value::Integer(*l))))
             }
             (ast::Literal::Real(RealLiteral { literal: l }), _, _) => {
                 Ok(context.update_val(Some(Value::Real(*l))))

@@ -740,12 +740,10 @@ impl SyntaxVisitor<MELCompilerContext> for MELCompiler {
                     error: CompilerError::InvalidRange,
                     location: syntax.into(),
                 })?;
-        let number: usize = literal
-            .parse::<usize>()
-            .map_err(|e| CompilerLocatableError {
-                error: CompilerError::BadLiteral(e.to_string()),
-                location: syntax.into(),
-            })?;
+        let number: i64 = literal.parse::<i64>().map_err(|e| CompilerLocatableError {
+            error: CompilerError::BadLiteral(e.to_string()),
+            location: syntax.into(),
+        })?;
 
         Ok(MELCompilerContext::Expr(Expr::Literal(
             Number(ast::NumberLiteral { literal: number }),
