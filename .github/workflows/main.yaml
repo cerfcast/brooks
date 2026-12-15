@@ -109,8 +109,6 @@ jobs:
         uses: actions/upload-pages-artifact@v5
         with:
           path: target/doc
-      - name: Deploy Docs
-        uses: actions/deploy-pages@v5
   generate-docs-post:
     name: Generate Docs (Post)
     runs-on: ubuntu-latest
