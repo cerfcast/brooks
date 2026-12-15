@@ -50,25 +50,37 @@ impl Path_ElementBuiltin {
     fn interp(&self, path: &str, element: &i64) -> BuiltinInterpResult {
         let parts = path.split("/");
 
-        if (*element as usize) < parts.clone().count() {
-            let part =
-                parts
+        // If the index is < 0, it must be -1.
+        if *element < 0 {
+            return if *element == -1 {
+                let last_part = parts
                     .clone()
-                    .nth((*element) as usize)
+                    .last()
                     .ok_or(BuiltinInterpError::RuntimeError(format!(
-                        "Index {} is out of bounds (max {})",
-                        element,
-                        parts.count()
+                        "Could not access the last path element in max {}",
+                        path
                     )))?;
-            Ok(Value::String(part.to_string()))
-        } else {
-            Err(BuiltinInterpError::RuntimeError(format!(
-                "Index {} is out of bounds (max {})",
-                element,
-                parts.count()
-            ))
-            .into())
+                Ok(Value::String(last_part.to_string()))
+            } else {
+                Err(BuiltinInterpError::RuntimeError(format!(
+                    "Index {} is less than 0 and not -1",
+                    element,
+                ))
+                .into())
+            };
         }
+
+        // Otherwise, the index must be less than the number of path elements.
+        let part =
+            parts
+                .clone()
+                .nth((*element) as usize)
+                .ok_or(BuiltinInterpError::RuntimeError(format!(
+                    "Index {} is out of bounds (max {})",
+                    element,
+                    parts.count()
+                )))?;
+        Ok(Value::String(part.to_string()))
     }
 }
 

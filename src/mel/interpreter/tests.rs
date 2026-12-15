@@ -1052,6 +1052,58 @@ mod builtin_function_interpreter_tests {
     }
 
     #[test]
+    fn test_interp_function_call_path_element_negative_one() {
+        let expr = "path_element(\"one/two/three\", -1)";
+
+        let compile_result = compile(expr);
+        let ast = compile_result.expect("Compilation error");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelTypeChecker {};
+
+        let b = Path_ElementBuiltin {};
+
+        let mut context = MelAnalysisContext::default();
+
+        context = context.update_scopes(&context.scopes.insert(
+            &b.name(),
+            Function(
+                b.name(),
+                b.return_type_calculator(),
+                b.params_type_checker(),
+            ),
+        ));
+
+        let result = driver
+            .visit(&ast, &visitor, context)
+            .expect("Could not analyze");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelOptimizer {};
+        let result = driver
+            .visit(&ast, &visitor, result)
+            .expect("Could not analyze");
+
+        let expr = result.expr.expect("Could not get the analyzed expression");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelInterp {};
+        let context = MelInterpContext::default();
+
+        let tv_scopes = Scopes::<Value>::default();
+        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
+        let context = context.update_scopes(&tv_scopes);
+
+        let result = driver
+            .visit(&expr, &visitor, context)
+            .expect("Could not interpret");
+
+        assert_matches!(
+            result.val, Some(Value::String(s)) if s == "three"
+        );
+    }
+
+    #[test]
     fn test_interp_function_call_path_element_out_of_bounds() {
         let expr = "path_element(\"one/two/three\", 4)";
 
@@ -1106,6 +1158,63 @@ mod builtin_function_interpreter_tests {
         assert_matches!(runtime_error,
             BuiltinInterpError::RuntimeError(s)
             if s == "Index 4 is out of bounds (max 3)")
+    }
+
+    #[test]
+    fn test_interp_function_call_path_element_negative_two() {
+        let expr = "path_element(\"one/two/three\", -2)";
+
+        let compile_result = compile(expr);
+        let ast = compile_result.expect("Compilation error");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelTypeChecker {};
+
+        let b = Path_ElementBuiltin {};
+
+        let mut context = MelAnalysisContext::default();
+
+        context = context.update_scopes(&context.scopes.insert(
+            &b.name(),
+            Function(
+                b.name(),
+                b.return_type_calculator(),
+                b.params_type_checker(),
+            ),
+        ));
+
+        let result = driver
+            .visit(&ast, &visitor, context)
+            .expect("Could not analyze");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelOptimizer {};
+        let result = driver
+            .visit(&ast, &visitor, result)
+            .expect("Could not analyze");
+
+        let expr = result.expr.expect("Could not get the analyzed expression");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelInterp {};
+        let context = MelInterpContext::default();
+
+        let tv_scopes = Scopes::<Value>::default();
+        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
+        let context = context.update_scopes(&tv_scopes);
+
+        let result = driver
+            .visit(&expr, &visitor, context)
+            .expect_err("Could interpret call to path_elements with invalid arguments");
+
+        let runtime_error = match *result.error {
+            InterpError::BuiltinError(be) => *be,
+            _ => panic!("Expected BuiltinError, but didn't get one"),
+        };
+
+        assert_matches!(runtime_error,
+            BuiltinInterpError::RuntimeError(s)
+            if s == "Index -2 is less than 0 and not -1")
     }
 
     #[test]
