@@ -201,7 +201,7 @@ pub fn builtin_function_interpreter(attr: TokenStream, item: TokenStream) -> Tok
         impl #x BuiltinFunctionInterpreter for #name #y #z {
             fn interpw(&self, args: Value) -> BuiltinInterpResult {
                 let args = match args {
-                    Value::ArgumentList(args) => args,
+                    Value::Tuple(args) => args,
                     _ => return Err(BuiltinInterpError::ArgumentsInvalid.into()),
                 };
 
@@ -262,7 +262,7 @@ pub fn builtin_function(attr: TokenStream, item: TokenStream) -> TokenStream {
 
     fn params_type_checker(&self) -> ParamsTypeCheckerGenerator {
         || { Box::new(SimpleParamTypeChecker {
-                    p: ParameterTypesList{ params: vec![#(#parameter_types),*] }
+                    p: Tuple{ params: vec![#(#parameter_types),*] }
         }) }
     }
 
