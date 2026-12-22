@@ -15,7 +15,13 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-use std::str::FromStr;
+use std::{
+    error::Error,
+    fmt::Display,
+    net::{AddrParseError, IpAddr},
+    num::ParseIntError,
+    str::FromStr,
+};
 
 pub fn strip_quotes(str: &str) -> String {
     let result = str.strip_prefix("\"").unwrap_or(str);
@@ -50,4 +56,76 @@ pub fn maybe_strip_port_from_hostname(hostname: &str) -> String {
     } else {
         hostname.to_string()
     }
+}
+
+#[derive(Debug)]
+pub enum AddrAndNetmaskParseError {
+    Addr(AddrParseError),
+    Netmask(ParseIntError),
+    Invalid(Box<dyn std::error::Error>),
+}
+
+impl Display for AddrAndNetmaskParseError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            AddrAndNetmaskParseError::Addr(addr_parse_error) => {
+                write!(f, "Error parsing IP address: {addr_parse_error}")
+            }
+            AddrAndNetmaskParseError::Netmask(parse_int_error) => {
+                write!(f, "Error parsing netmask in IP address: {parse_int_error}")
+            }
+            AddrAndNetmaskParseError::Invalid(error) => {
+                write!(f, "Error parsing IP address: {error}")
+            }
+        }
+    }
+}
+
+impl Error for AddrAndNetmaskParseError {}
+
+pub fn parse_ip_and_netmask(
+    ip_and_netmask: &str,
+) -> Result<(IpAddr, Option<u16>), AddrAndNetmaskParseError> {
+    let (raw_ip, raw_nm) = if let Some(nm_loc) = ip_and_netmask.find("/") {
+        let raw_nm = &ip_and_netmask[nm_loc + 1..];
+        if raw_nm.is_empty() {
+            return Err(AddrAndNetmaskParseError::Invalid(
+                "Empty netmasks are not allowed".into(),
+            ));
+        }
+        (&ip_and_netmask[..nm_loc], &ip_and_netmask[nm_loc + 1..])
+    } else {
+        (ip_and_netmask, "")
+    };
+
+    let ip: IpAddr = raw_ip.parse().map_err(AddrAndNetmaskParseError::Addr)?;
+
+    let nm = if !raw_nm.is_empty() {
+        Some(
+            raw_nm
+                .parse::<u16>()
+                .map_err(AddrAndNetmaskParseError::Netmask)?,
+        )
+    } else {
+        None
+    };
+
+    if ip.is_ipv4() {
+        if let Some(nm) = nm
+            && nm > 32
+        {
+            return Err(AddrAndNetmaskParseError::Invalid(
+                "Netmasks greater than 32 are not allowed on IPv4 addresses".into(),
+            ));
+        }
+    } else if ip.is_ipv6()
+        && let Some(nm) = nm
+        && nm > 128
+    {
+        return Err(AddrAndNetmaskParseError::Invalid(
+            "Netmasks greater than 128 are not allowed on IPv6 addresses".into(),
+        ));
+    }
+
+    Ok((ip, nm))
 }
