@@ -255,10 +255,6 @@
           "named": true
         },
         {
-          "type": "regex_literal",
-          "named": true
-        },
-        {
           "type": "string_literal",
           "named": true
         }
@@ -456,10 +452,6 @@
   },
   {
     "type": "regex_eq",
-    "named": true
-  },
-  {
-    "type": "regex_literal",
     "named": true
   },
   {

@@ -155,8 +155,8 @@ mod interpreter_tests {
         mel_evaluation_test!("5 - -5", Value::Integer(10));
         mel_evaluation_test!("-5.0 - -5.0", Value::Real(0.0));
         mel_evaluation_test!("-5 - -5", Value::Integer(0));
-        mel_evaluation_test!("\"testing\" ~= /tes.*ng/", Value::Boolean(true));
-        mel_evaluation_test!("\"testing\" ~= /ts.*ng/", Value::Boolean(false));
+        mel_evaluation_test!("\"testing\" ~= regex(\"tes.*ng\")", Value::Boolean(true));
+        mel_evaluation_test!("\"testing\" ~= regex(\"ts.*ng\")", Value::Boolean(false));
         mel_evaluation_test!("true ? 5 : 4", Value::Integer(5));
         mel_evaluation_test!("!true", Value::Boolean(false));
         mel_evaluation_test!("!false", Value::Boolean(true));
@@ -199,6 +199,8 @@ mod interpreter_tests {
             "ip(\"192.168.0.85/32\") ipmatch ip(\"192.168.0.5\")",
             Value::Boolean(false)
         );
+        mel_evaluation_test!("\"testing\" ~= regex(\"testing\")", Value::Boolean(true));
+        mel_evaluation_test!("\"t3sting\" ~= regex(\"testing\")", Value::Boolean(false));
     }
 
     #[test]
@@ -525,6 +527,45 @@ mod interpreter_tests {
         .expect("Could not interpret");
 
         assert_matches!(r.val, Some(Value::Boolean(true)));
+    }
+
+    #[test]
+    fn test_interp_regex_match() {
+        let r = mel_evaluate_to_result!(
+            "a ~= regex(\"testing\")",
+            "a",
+            Type::String,
+            Value::String("testing".to_string())
+        )
+        .expect("Could not interpret");
+
+        assert_matches!(r.val, Some(Value::Boolean(true)));
+    }
+
+    #[test]
+    fn test_interp_regex_match_wildcard() {
+        let r = mel_evaluate_to_result!(
+            "a ~= regex(\".*\")",
+            "a",
+            Type::String,
+            Value::String("testing".to_string())
+        )
+        .expect("Could not interpret");
+
+        assert_matches!(r.val, Some(Value::Boolean(true)));
+    }
+
+    #[test]
+    fn test_interp_regex_match_no_match() {
+        let r = mel_evaluate_to_result!(
+            "a ~= regex(\"^.$\")",
+            "a",
+            Type::String,
+            Value::String("testing".to_string())
+        )
+        .expect("Could not interpret");
+
+        assert_matches!(r.val, Some(Value::Boolean(false)));
     }
 }
 

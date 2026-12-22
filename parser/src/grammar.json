@@ -675,10 +675,6 @@
         {
           "type": "SYMBOL",
           "name": "boolean_literal"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "regex_literal"
         }
       ]
     },
@@ -710,10 +706,6 @@
           "value": "false"
         }
       ]
-    },
-    "regex_literal": {
-      "type": "PATTERN",
-      "value": "\\/[\\-0-9()*\\.+a-z$\\^#\\\\:|\\[\\]\\?A-Z]*\\/i?"
     },
     "plus": {
       "type": "STRING",

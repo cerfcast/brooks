@@ -38,7 +38,7 @@ use crate::{
             ReturnTypeCalculator, Tuple, Type,
         },
     },
-    utils::parse_ip_and_netmask,
+    utils::{parse_ip_and_netmask, parse_regex},
 };
 
 #[allow(non_camel_case_types)]
@@ -257,5 +257,58 @@ impl BuiltinFunctionCallArgsStaticAnalyzer for BuiltinFunctionIpStaticAnalyzer {
 impl BuiltinFunctionStaticAnalysis for IpBuiltin {
     fn params_static_analyzer(&self) -> BuiltinFunctionCallArgsStaticAnalyzerGenerator {
         || Some(Box::new(BuiltinFunctionIpStaticAnalyzer {}))
+    }
+}
+
+#[derive(Clone, Default, Debug)]
+pub struct RegexBuiltin {}
+impl BuiltinInterpretableFunction for RegexBuiltin {}
+impl BuiltinFunctionTypeCheckable for RegexBuiltin {
+    fn name(&self) -> String {
+        "regex".to_string()
+    }
+
+    fn args_type_checker(&self) -> BuiltinFunctionCallArgsTypeCheckerGenerator {
+        || Box::new(BuiltinFunctionCallTypelessArgsTypeChecker { count: 1 })
+    }
+
+    fn return_type_calculator(&self) -> ReturnTypeCalculator {
+        || Type::Regex
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct BuiltinFunctionRegexStaticAnalyzer {}
+
+impl BuiltinFunctionCallArgsStaticAnalyzer for BuiltinFunctionRegexStaticAnalyzer {
+    fn analyze(
+        &self,
+        args: &[Argument<()>],
+    ) -> Result<Vec<Argument<()>>, BuiltinFunctionCallArgsStaticAnalyzerError> {
+        let mut args = args.to_vec();
+        if let Expr::Literal(ast::Literal::String(raw_regex_str), text_location, _) = &args[0].expr
+        {
+            let parsed_regex = parse_regex(&raw_regex_str.literal).map_err(|e| {
+                BuiltinFunctionCallArgsStaticAnalyzerError::Syntax(e.to_string().into())
+            })?;
+
+            args[0] = Argument {
+                expr: Literal(
+                    ast::Literal::Regex(ast::RegexLiteral {
+                        literal: parsed_regex,
+                    }),
+                    text_location.clone(),
+                    (),
+                ),
+                aug: (),
+                location: text_location.clone(),
+            };
+        }
+        Ok(args)
+    }
+}
+impl BuiltinFunctionStaticAnalysis for RegexBuiltin {
+    fn params_static_analyzer(&self) -> BuiltinFunctionCallArgsStaticAnalyzerGenerator {
+        || Some(Box::new(BuiltinFunctionRegexStaticAnalyzer {}))
     }
 }

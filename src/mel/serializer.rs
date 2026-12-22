@@ -1606,7 +1606,7 @@ mod analyzed_serializer_tests {
     }
 
     #[test]
-    fn serialize_analyzed_optimized_function_call_expr() {
+    fn serialize_analyzed_optimized_function_call_expr_ip_builtin() {
         let code = "ip(\"192.168.0.1\")";
         let expected = "Literal: 192.168.0.1
 \tType: IPAddress
@@ -1647,7 +1647,7 @@ mod analyzed_serializer_tests {
     }
 
     #[test]
-    fn serialize_analyzed_unoptimized_function_call_expr() {
+    fn serialize_analyzed_unoptimized_function_call_expr_ip_builtin() {
         let code = "ip(a)";
         let expected = "Function Call:
 \tCallee:
@@ -1666,6 +1666,47 @@ mod analyzed_serializer_tests {
         };
         let result = driver
             .visit(&ast, &visitor, context)
+            .expect("Could not serialize");
+        pretty_assertions::assert_eq!(result.serialized, expected);
+    }
+
+    #[test]
+    fn serialize_analyzed_optimized_function_call_expr_regex_builtin() {
+        let code = "regex(\"testing\")";
+        let expected = "Literal: testing
+\tType: Regex
+\tConstant value: testing";
+
+        let compile_result = compile(code);
+        let ast = compile_result.expect("Compilation error");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelTypeChecker {};
+        let mut context = MelAnalysisContext::default();
+        context = context.update_scopes(&builtin_function_types().into());
+
+        let result = driver
+            .visit(&ast, &visitor, context)
+            .expect("Could not analyze");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelOptimizer::new_with_builtin_optimizers();
+        let result = driver
+            .visit(&ast, &visitor, result)
+            .expect("Could not analyze");
+
+        let result = result
+            .expr
+            .expect("Could not get the analyzed and optimized expression");
+
+        let driver = AstVisitorDriver {};
+        let visitor = AstTextSerializer {};
+        let context = AstTextSerializerContext {
+            serialized: "".to_string(),
+            indent: 0,
+        };
+        let result = driver
+            .visit(&result, &visitor, context)
             .expect("Could not serialize");
         pretty_assertions::assert_eq!(result.serialized, expected);
     }

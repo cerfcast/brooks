@@ -30,8 +30,8 @@ use crate::{
     environment::scope::{Scope, Scopes},
     mel::{
         analysis::{Analyzed, MelAnalysisContext},
-        ast::{ComparisonOperator::NIP, Literal, PrefixOperator, RealLiteral},
-        builtins::IpBuiltin,
+        ast::{ComparisonOperator::NIP, Literal, PrefixOperator, RealLiteral, RegexLiteral},
+        builtins::{IpBuiltin, RegexBuiltin},
         error::{
             AnalysisAssertions::{self, ContextMissingExpr},
             AnalysisError, AnalysisLocatableError, AnalysisPreconditions,
@@ -54,6 +54,7 @@ pub enum CompiledConstant {
     Real(f64),
     String(String),
     Boolean(bool),
+    Regex(regex::Regex),
     IPAddress((IpAddr, Option<u16>)),
 }
 
@@ -64,6 +65,7 @@ impl Display for CompiledConstant {
             CompiledConstant::Real(r) => write!(f, "{r}"),
             CompiledConstant::String(s) => write!(f, "{s}"),
             CompiledConstant::Boolean(b) => write!(f, "{b}"),
+            CompiledConstant::Regex(r) => write!(f, "{r}"),
             CompiledConstant::IPAddress((ip_addr, maybe_nm)) => write!(
                 f,
                 "{ip_addr}{}",
@@ -284,6 +286,36 @@ impl BuiltinFunctionOptimizer<Analyzed> for IpBuiltinOptimizer {
     }
 }
 
+impl BuiltinFunctionStaticOptimizable<Analyzed> for RegexBuiltin {
+    fn params_static_optimizer(&self) -> BuiltinFunctionOptimizerGenerator<Analyzed> {
+        || Some(Box::new(RegexBuiltinOptimizer {}))
+    }
+}
+
+struct RegexBuiltinOptimizer {}
+
+/// Optimize a call to the MEL builtin IP function when the argument is a string literal.
+impl BuiltinFunctionOptimizer<Analyzed> for RegexBuiltinOptimizer {
+    fn optimize(
+        &self,
+        call: &FunctionCall<Analyzed>,
+    ) -> Result<Expr<Analyzed>, BuiltinFunctionOptimizerError> {
+        match &call.arguments.arguments[0].expr {
+            Expr::Literal(r @ Literal::Regex(RegexLiteral { literal: re }), text_location, _) => {
+                Ok(Expr::Literal(
+                    r.clone(),
+                    text_location.clone(),
+                    Analyzed {
+                        tipe: Type::Regex,
+                        constant: Some(CompiledConstant::Regex(re.clone())),
+                    },
+                ))
+            }
+            _ => Ok(Expr::FunctionCall(Arc::new(call.clone()))),
+        }
+    }
+}
+
 pub struct MelOptimizer {
     builtin_function_optimizers: Scopes<BuiltinFunctionOptimizerGenerator<Analyzed>>,
 }
@@ -317,6 +349,13 @@ pub fn builtin_function_optimizers() -> Scope<BuiltinFunctionOptimizerGenerator<
         (&IpBuiltin {} as &dyn BuiltinFunctionStaticOptimizable<Analyzed>)
             .params_static_optimizer(),
     );
+
+    result = result.insert(
+        "regex",
+        (&RegexBuiltin {} as &dyn BuiltinFunctionStaticOptimizable<Analyzed>)
+            .params_static_optimizer(),
+    );
+
     result
 }
 
@@ -1554,6 +1593,80 @@ mod optimizer_tests {
                     constant: Some(CompiledConstant::Boolean(true)),
                 }
             }
+        );
+    }
+
+    #[test]
+    fn test_optimize_regex_builtin_call() {
+        let expr = "regex(\"testing\")";
+
+        let compile_result = compile(expr);
+        let ast = compile_result.expect("Compilation error");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelTypeChecker {};
+        let context = MelAnalysisContext::default();
+        let context = context.update_scopes(&builtin_function_types().into());
+        let result = driver
+            .visit(&ast, &visitor, context)
+            .expect("Could not analyze");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelOptimizer::new_with_builtin_optimizers();
+        let result = driver
+            .visit(&ast, &visitor, result)
+            .expect("Could not analyze");
+
+        let result = result.expr.expect("Could not get the analyzed expression");
+        let analyzed_expr = match result {
+            Expr::Literal(_, _, analyzed) => analyzed,
+            _ => todo!(),
+        };
+
+        assert_matches!(
+            analyzed_expr,
+            Analyzed {
+                tipe: Type::Regex,
+                constant: Some(CompiledConstant::Regex(re))
+            }
+            if format!("{re}").contains("testing")
+        );
+    }
+
+    #[test]
+    fn test_optimize_regex_builtin_call2() {
+        let expr = "regex(\"t[es]ting\")";
+
+        let compile_result = compile(expr);
+        let ast = compile_result.expect("Compilation error");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelTypeChecker {};
+        let context = MelAnalysisContext::default();
+        let context = context.update_scopes(&builtin_function_types().into());
+        let result = driver
+            .visit(&ast, &visitor, context)
+            .expect("Could not analyze");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelOptimizer::new_with_builtin_optimizers();
+        let result = driver
+            .visit(&ast, &visitor, result)
+            .expect("Could not analyze");
+
+        let result = result.expr.expect("Could not get the analyzed expression");
+        let analyzed_expr = match result {
+            Expr::Literal(_, _, analyzed) => analyzed,
+            _ => todo!(),
+        };
+
+        assert_matches!(
+            analyzed_expr,
+            Analyzed {
+                tipe: Type::Regex,
+                constant: Some(CompiledConstant::Regex(re))
+            }
+            if format!("{re}").contains("t[es]ting")
         );
     }
 }

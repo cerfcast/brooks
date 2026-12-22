@@ -33,8 +33,9 @@ use crate::{
         builtins::{
             Add_Query_MultiBuiltin, Add_QueryBuiltin, BooleanBuiltin, IntegerBuiltin, IpBuiltin,
             Keep_Query_MultiBuiltin, LowerBuiltin, Match_ReplaceBuiltin, MatchBuiltin,
-            Path_ElementBuiltin, Path_ElementsBuiltin, RealBuiltin, Remove_Query_MultiBuiltin,
-            Remove_QueryBuiltin, StringBuiltin, UnsignedBuiltin, UpperBuiltin,
+            Path_ElementBuiltin, Path_ElementsBuiltin, RealBuiltin, RegexBuiltin,
+            Remove_Query_MultiBuiltin, Remove_QueryBuiltin, StringBuiltin, UnsignedBuiltin,
+            UpperBuiltin,
         },
     },
 };
@@ -313,6 +314,7 @@ pub fn builtin_function_types() -> Scope<Type> {
     let string = StringBuiltin {};
     let real = RealBuiltin {};
     let ip = IpBuiltin {};
+    let regex = RegexBuiltin {};
 
     let mut scopes = Scope::<Type>::default();
     scopes = add_builtin_function_type_to_scope!(scopes, path_element);
@@ -333,6 +335,7 @@ pub fn builtin_function_types() -> Scope<Type> {
     scopes = add_builtin_function_type_to_scope!(scopes, string);
     scopes = add_builtin_function_type_to_scope!(scopes, unsigned);
     scopes = add_builtin_function_type_to_scope!(scopes, ip);
+    scopes = add_builtin_function_type_to_scope!(scopes, regex);
 
     scopes
 }

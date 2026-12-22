@@ -31,15 +31,16 @@ use crate::{
         builtins::{
             Add_Query_MultiBuiltin, Add_QueryBuiltin, BooleanBuiltin, IntegerBuiltin, IpBuiltin,
             Keep_Query_MultiBuiltin, LowerBuiltin, Match_ReplaceBuiltin, MatchBuiltin,
-            Path_ElementBuiltin, Path_ElementsBuiltin, RealBuiltin, Remove_Query_MultiBuiltin,
-            Remove_QueryBuiltin, StringBuiltin, UnsignedBuiltin, UpperBuiltin,
+            Path_ElementBuiltin, Path_ElementsBuiltin, RealBuiltin, RegexBuiltin,
+            Remove_Query_MultiBuiltin, Remove_QueryBuiltin, StringBuiltin, UnsignedBuiltin,
+            UpperBuiltin,
         },
         interpreter::{
             error::BuiltinInterpError, interpret::BuiltinInterpretableFunction, values::Value,
         },
         types::{BuiltinFunctionTypeCheckable, Type},
     },
-    utils::parse_ip_and_netmask,
+    utils::{parse_ip_and_netmask, parse_regex},
 };
 
 type BuiltinInterpResult = Result<Value, Box<BuiltinInterpError>>;
@@ -519,6 +520,39 @@ impl BuiltinFunctionInterpreter for IpBuiltin {
     }
 }
 
+impl BuiltinFunctionInterpreter for RegexBuiltin {
+    fn interpw(&self, args: Value) -> BuiltinInterpResult {
+        let args = match args {
+            Value::Tuple(args) => args,
+            _ => return Err(BuiltinInterpError::ArgumentsInvalid.into()),
+        };
+
+        if args.len() != 1 {
+            return Err(BuiltinInterpError::ArgumentMiscount(1, args.len()).into());
+        }
+
+        let arg = &args[0];
+
+        let result = match arg {
+            Value::String(value) => {
+                let re = parse_regex(value)
+                    .map_err(|e| BuiltinInterpError::RuntimeError(format!("{e}")))?;
+                Value::Regex(re)
+            }
+            // All others are errors (or should have been optimized away!)
+            t => {
+                return Err(BuiltinInterpError::RuntimeError(format!(
+                    "Semantics of calling regex on an argument with type {} are undefined",
+                    Into::<Type>::into(t)
+                ))
+                .into());
+            }
+        };
+
+        Ok(result)
+    }
+}
+
 macro_rules! add_builtin_function_interpreter_to_scope {
     ($scope:ident, $builtin:ident) => {
         $scope.insert(
@@ -549,6 +583,7 @@ pub fn builtin_builtin_function_interpreters() -> Scope<Value> {
     let string = StringBuiltin {};
     let real = RealBuiltin {};
     let ip = IpBuiltin {};
+    let regex = RegexBuiltin {};
 
     let mut scopes = Scope::<Value>::default();
 
@@ -570,5 +605,7 @@ pub fn builtin_builtin_function_interpreters() -> Scope<Value> {
     scopes = add_builtin_function_interpreter_to_scope!(scopes, string);
     scopes = add_builtin_function_interpreter_to_scope!(scopes, real);
     scopes = add_builtin_function_interpreter_to_scope!(scopes, ip);
+    scopes = add_builtin_function_interpreter_to_scope!(scopes, regex);
+
     scopes
 }

@@ -764,7 +764,7 @@ mod type_check_tests {
     use crate::common::TextLocation;
     use crate::mel::MEL_USER_SET_VARIABLE_STRUCT_NAME;
     use crate::mel::analysis::BuiltinFunctionCallArgsStaticAnalyzerError;
-    use crate::mel::builtins::{IntegerBuiltin, RealBuiltin, StringBuiltin};
+    use crate::mel::builtins::{IntegerBuiltin, RealBuiltin, RegexBuiltin, StringBuiltin};
     use crate::mel::types::Type::{IPAddress, Real};
     use crate::mel::types::{
         BuiltinFunctionCallSimpleArgsTypeChecker, BuiltinFunctionTypeCheckable,
@@ -821,14 +821,26 @@ mod type_check_tests {
 
     #[test]
     fn test_type_check_binary_regex_expr() {
-        let expr = "\"testing\" ~= /testing/";
+        let expr = "\"testing\" ~= regex(\"testing\")";
 
         let compile_result = compile(expr);
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
         let visitor = MelTypeChecker {};
-        let context = MelAnalysisContext::default();
+        let mut context = MelAnalysisContext::default();
+
+        let b = RegexBuiltin {};
+        context = context.update_scopes(&context.scopes.insert(
+            &b.name(),
+            Function(
+                b.name(),
+                b.return_type_calculator(),
+                b.args_type_checker(),
+                || None,
+            ),
+        ));
+
         let result = driver
             .visit(&ast, &visitor, context)
             .expect("Could not analyze");
@@ -856,14 +868,26 @@ mod type_check_tests {
 
     #[test]
     fn test_type_check_binary_regex_expr_error() {
-        let expr = "5 ~= /testing/";
+        let expr = "5 ~= regex(\"testing\")";
 
         let compile_result = compile(expr);
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
         let visitor = MelTypeChecker {};
-        let context = MelAnalysisContext::default();
+        let mut context = MelAnalysisContext::default();
+
+        let b = RegexBuiltin {};
+        context = context.update_scopes(&context.scopes.insert(
+            &b.name(),
+            Function(
+                b.name(),
+                b.return_type_calculator(),
+                b.args_type_checker(),
+                || None,
+            ),
+        ));
+
         let result = driver
             .visit(&ast, &visitor, context)
             .expect_err("Could analyze expression with type error");
@@ -884,14 +908,26 @@ mod type_check_tests {
 
     #[test]
     fn test_type_check_binary_regex_expr_error_reverse() {
-        let expr = "\"/testing/\" ~= false";
+        let expr = "regex(\"testing\") ~= false";
 
         let compile_result = compile(expr);
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
         let visitor = MelTypeChecker {};
-        let context = MelAnalysisContext::default();
+        let mut context = MelAnalysisContext::default();
+
+        let b = RegexBuiltin {};
+        context = context.update_scopes(&context.scopes.insert(
+            &b.name(),
+            Function(
+                b.name(),
+                b.return_type_calculator(),
+                b.args_type_checker(),
+                || None,
+            ),
+        ));
+
         let result = driver
             .visit(&ast, &visitor, context)
             .expect_err("Could analyze expression with type error");
@@ -899,7 +935,7 @@ mod type_check_tests {
         assert_eq!(
             result.location,
             TextLocation {
-                start: 15,
+                start: 20,
                 extent: 5
             }
         );
@@ -911,14 +947,26 @@ mod type_check_tests {
 
     #[test]
     fn test_type_check_binary_regex_expr_error_two_res() {
-        let expr = "/testing/ ~= /[\\W]/";
+        let expr = "regex(\"testing\") ~= regex(\"[\\W]\")";
 
         let compile_result = compile(expr);
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
         let visitor = MelTypeChecker {};
-        let context = MelAnalysisContext::default();
+        let mut context = MelAnalysisContext::default();
+        let b = RegexBuiltin {};
+
+        context = context.update_scopes(&context.scopes.insert(
+            &b.name(),
+            Function(
+                b.name(),
+                b.return_type_calculator(),
+                b.args_type_checker(),
+                || None,
+            ),
+        ));
+
         let result = driver
             .visit(&ast, &visitor, context)
             .expect_err("Could analyze expression with type error");
@@ -926,7 +974,7 @@ mod type_check_tests {
             result.location,
             TextLocation {
                 start: 0,
-                extent: 9
+                extent: 16
             }
         );
         assert_matches!(
@@ -2130,6 +2178,35 @@ mod type_check_tests {
             *result.error,
                 AnalysisError::InvalidType(i, Type::String)
             if i == vec![IPAddress]
+        )
+    }
+
+    #[test]
+    fn test_type_check_regex_builtin_invalid_literal() {
+        let expr = "regex(\"8[8\")";
+
+        let compile_result = compile(expr);
+        let ast = compile_result.expect("Compilation error");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelTypeChecker {};
+        let context = MelAnalysisContext::default();
+        let context = context.update_scopes(&builtin_function_types().into());
+
+        let result = driver
+            .visit(&ast, &visitor, context)
+            .expect_err("Could analyze expression with type error");
+
+        assert_eq!(
+            result.location,
+            TextLocation {
+                start: 5,
+                extent: 7
+            }
+        );
+        assert_matches!(
+            *result.error,
+            AnalysisError::Static(BuiltinFunctionCallArgsStaticAnalyzerError::Syntax(i)) if (*i).contains("unclosed character class")
         )
     }
 

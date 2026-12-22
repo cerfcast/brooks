@@ -311,7 +311,7 @@ true and ! false
 =================================
 Boolean Check (Regex Equality)
 =================================
-"satisfy" ~= /testing/
+"satisfy" ~= regex("/testing/")
 ---
 (mel
  (expr
@@ -323,8 +323,15 @@ Boolean Check (Regex Equality)
    )
    (regex_eq)
    (expr
-    (literal
-     (regex_literal)
+    (function_call_expr
+     (identifier)
+     (argument_list
+      (argument
+       (literal
+        (string_literal)
+       )
+      )
+     )
     )
    )
   )

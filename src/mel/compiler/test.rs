@@ -205,52 +205,6 @@ mod tests {
     }
 
     #[test]
-    fn parse_regex_literal() {
-        let code = "/[\\W]/i";
-        let compile_result = compile(code);
-        assert!(compile_result.is_ok());
-    }
-
-    #[test]
-    fn parse_regex_literal_empty_character_set() {
-        let code = "/[]/";
-        let compile_result = compile(code).expect_err("Could compile code with syntax error");
-        assert_matches!(
-            compile_result,
-            CompilerLocatableError {
-                error: CompilerError::BadLiteral(_),
-                location: _
-            }
-        )
-    }
-
-    #[test]
-    fn parse_simple_error_unexpected() {
-        let code = "/testing/j";
-        let compile_result = compile(code).expect_err("Could compile code with syntax error");
-
-        assert_matches!(compile_result,
-            CompilerLocatableError {
-                error: CompilerError::SyntaxError(msg),
-                location: _
-            }
-            if msg == "Unexpected token j");
-    }
-
-    #[test]
-    fn parse_simple_error_missing() {
-        let code = "/testing";
-        let compile_result = compile(code).expect_err("Could compile code with syntax error");
-
-        assert_matches!(compile_result,
-            CompilerLocatableError {
-                error: CompilerError::SyntaxError(msg),
-                location: _
-            }
-            if msg == "Missing: identifier");
-    }
-
-    #[test]
     fn parse_simple_unary_bang() {
         let code = "!true";
         let compile_result = compile(code);

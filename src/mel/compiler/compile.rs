@@ -15,7 +15,6 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-use regex::RegexBuilder;
 use std::collections::HashMap;
 use std::fmt::Debug;
 use std::sync::Arc;
@@ -171,12 +170,6 @@ pub trait SyntaxVisitor<T>: Sized {
         driver: &SyntaxVisitorDriver,
     ) -> SyntaxVisitorResult<T>;
     fn visit_string_literal(
-        &self,
-        syntax: Node,
-        context: T,
-        driver: &SyntaxVisitorDriver,
-    ) -> SyntaxVisitorResult<T>;
-    fn visit_regex_literal(
         &self,
         syntax: Node,
         context: T,
@@ -908,36 +901,6 @@ impl SyntaxVisitor<MELCompilerContext> for MELCompiler {
         })
     }
 
-    fn visit_regex_literal(
-        &self,
-        syntax: Node,
-        _context: MELCompilerContext,
-        _driver: &SyntaxVisitorDriver,
-    ) -> SyntaxVisitorResult<MELCompilerContext> {
-        let literal =
-            syntax
-                .utf8_text(self.source.as_bytes())
-                .map_err(|_| CompilerLocatableError {
-                    error: CompilerError::InvalidRange,
-                    location: syntax.into(),
-                })?;
-
-        let regex = match RegexBuilder::new(&utils::strip_slashes(literal)).build() {
-            Ok(regex) => regex,
-            Err(e) => {
-                return Err(CompilerLocatableError {
-                    error: CompilerError::BadLiteral(e.to_string()),
-                    location: syntax.into(),
-                });
-            }
-        };
-
-        Ok(MELCompilerContext::Expr(Expr::Literal(
-            ast::Literal::Regex(ast::RegexLiteral { literal: regex }),
-            syntax.into(),
-            (),
-        )))
-    }
     fn visit_prefix_expr(
         &self,
         syntax: Node,
@@ -1128,12 +1091,6 @@ impl SyntaxVisitorDriver {
             hm.insert(
                 name.clone(),
                 U::visit_string_literal as fn(&U, Node, _, &Self) -> SyntaxVisitorResult<T>,
-            );
-        });
-        ast::RegexLiteral::name().iter().for_each(|name| {
-            hm.insert(
-                name.clone(),
-                U::visit_regex_literal as fn(&U, Node, _, &Self) -> SyntaxVisitorResult<T>,
             );
         });
         // All error nodes should be handled before doing a walk.

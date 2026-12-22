@@ -179,6 +179,7 @@ impl From<&CompiledConstant> for Value {
             CompiledConstant::Real(r) => Value::Real(*r),
             CompiledConstant::String(s) => Value::String(s.clone()),
             CompiledConstant::Boolean(b) => Value::Boolean(*b),
+            CompiledConstant::Regex(re) => Value::Regex(re.clone()),
             CompiledConstant::IPAddress(ip_and_nm) => Value::IPAddress(*ip_and_nm),
         }
     }

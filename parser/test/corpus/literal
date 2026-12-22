@@ -1,123 +1,23 @@
 =================================
 Regex Literal
 =================================
-/testing/
+regex("testing")
 ---
 (mel
  (expr
-  (literal
-   (regex_literal)
-  ) 
- )
-)
-
-=================================
-Regex Literal (case insensitive)
-=================================
-/testing/i
----
-(mel
- (expr
-  (literal
-   (regex_literal)
-  ) 
- )
-)
-
-=================================
-Regex Literal (Invalid Syntax)
-=================================
-/testing/j
----
-(mel
- (expr
-  (literal
-   (regex_literal)
+  (function_call_expr
+   (identifier)
+   (argument_list
+    (argument
+     (literal
+      (string_literal)
+     )
+    )
+   )
   )
  )
- (ERROR
-  (UNEXPECTED 'j')
- )
 )
-
-=================================
-Regex Literal (Exotic 1)
-=================================
-/a.*?b/i
----
-(mel
- (expr
-  (literal
-   (regex_literal)
-  ) 
- )
-)
-
-=================================
-Regex Literal (Exotic 2)
-=================================
-/a.*b/i
----
-(mel
- (expr
-  (literal
-   (regex_literal)
-  ) 
- )
-)
-
-=================================
-Regex Literal (Exotic 3)
-=================================
-/[[:digit:]]/i
----
-(mel
- (expr
-  (literal
-   (regex_literal)
-  ) 
- )
-)
-
-=================================
-Regex Literal (Exotic 4)
-=================================
-/[\W]/i
----
-(mel
- (expr
-  (literal
-   (regex_literal)
-  ) 
- )
-)
-
-=================================
-Regex Literal (Exotic 5)
-=================================
-/(testing)/i
----
-(mel
- (expr
-  (literal
-   (regex_literal)
-  ) 
- )
-)
-
-=================================
-Regex Literal (Exotic 6)
-=================================
-/\(testing\)/i
----
-(mel
- (expr
-  (literal
-   (regex_literal)
-  ) 
- )
-)
-=================================
+================================
 Negative Integer Literal
 =================================
 -5
