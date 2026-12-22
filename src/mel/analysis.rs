@@ -304,7 +304,12 @@ impl AstVisitor<MelAnalysisContext, (), AnalysisLocatableError> for MelTypeCheck
         let mut analyzed_args: Vec<Argument<Analyzed>> = vec![];
 
         let unanalyzed_args = if let Some(static_analyzer) = psa {
-            static_analyzer.analyze(&ast.arguments).unwrap()
+            static_analyzer
+                .analyze(&ast.arguments)
+                .map_err(|e| AnalysisLocatableError {
+                    error: AnalysisError::Static(e).into(),
+                    location: ast.location.clone(),
+                })?
         } else {
             ast.arguments.clone()
         };
@@ -1808,6 +1813,35 @@ mod type_check_tests {
         assert_matches!(
             *result.error,
             AnalysisError::InvalidType(i, Boolean) if i == vec![Integer]
+        )
+    }
+
+    #[test]
+    fn test_type_check_ip_builtin_invalid_literal() {
+        let expr = "ip(\"8.8\")";
+
+        let compile_result = compile(expr);
+        let ast = compile_result.expect("Compilation error");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelTypeChecker {};
+        let context = MelAnalysisContext::default();
+        let context = context.update_scopes(&builtin_function_types().into());
+
+        let result = driver
+            .visit(&ast, &visitor, context)
+            .expect_err("Could analyze expression with type error");
+
+        assert_eq!(
+            result.location,
+            TextLocation {
+                start: 2,
+                extent: 7
+            }
+        );
+        assert_matches!(
+            *result.error,
+            AnalysisError::Static(BuiltinFunctionCallArgsStaticAnalyzerError::Syntax(i)) if (*i).contains("invalid IP address syntax")
         )
     }
 
