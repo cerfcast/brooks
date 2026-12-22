@@ -260,8 +260,8 @@ pub fn builtin_function(attr: TokenStream, item: TokenStream) -> TokenStream {
                 #builtin_name.to_string()
             }
 
-    fn params_type_checker(&self) -> ParamsTypeCheckerGenerator {
-        || { Box::new(SimpleParamTypeChecker {
+    fn args_type_checker(&self) -> BuiltinFunctionCallArgsTypeCheckerGenerator {
+        || { Box::new(BuiltinFunctionCallSimpleArgsTypeChecker{
                     p: Tuple{ params: vec![#(#parameter_types),*] }
         }) }
     }

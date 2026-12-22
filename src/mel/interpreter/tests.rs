@@ -18,7 +18,6 @@
 #[cfg(test)]
 mod interpreter_tests {
     use crate::environment::scope::Scope;
-    use crate::mel::builtins::builtin_function_types;
     use crate::mel::error::AnalysisError;
     use crate::mel::interpreter::builtins::builtin_builtin_function_interpreters;
     use crate::mel::optimize::MelOptimizer;
@@ -40,6 +39,7 @@ mod interpreter_tests {
             types::{
                 self,
                 Type::{self},
+                builtin_function_types,
             },
         },
     };
@@ -79,7 +79,7 @@ mod interpreter_tests {
                 .expect("Could not analyze");
 
             let driver = AstVisitorDriver {};
-            let visitor = MelOptimizer::default();
+            let visitor = MelOptimizer::new_with_builtin_optimizers();
             let result = driver
                 .visit(&ast, &visitor, result)
                 .expect("Could not analyze");
@@ -119,7 +119,7 @@ mod interpreter_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer::default();
+        let visitor = MelOptimizer::new_with_builtin_optimizers();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");
@@ -709,10 +709,15 @@ mod interpreter_value_tests {
 /// See the `type_check_tests` and `interpreter_tests` modules for similar tests in the context of analyzing a MEL expression.
 #[cfg(test)]
 mod builtin_conversion_function_interpreter_tests {
-    use std::assert_matches;
+    use std::{
+        assert_matches,
+        net::{Ipv4Addr, Ipv6Addr},
+    };
 
     use crate::mel::{
-        builtins::{BooleanBuiltin, IntegerBuiltin, RealBuiltin, StringBuiltin, UnsignedBuiltin},
+        builtins::{
+            BooleanBuiltin, IntegerBuiltin, IpBuiltin, RealBuiltin, StringBuiltin, UnsignedBuiltin,
+        },
         interpreter::{
             builtins::BuiltinFunctionInterpreter,
             error::BuiltinInterpError,
@@ -740,6 +745,66 @@ mod builtin_conversion_function_interpreter_tests {
                 ) $(if $condition)?
             );
         };
+    }
+
+    #[test]
+    fn test_interpret_builtin_function_ip() {
+        builtin_conversion_function_simple_test!(
+            IpBuiltin {},
+            String,
+            "192.168.0.1".to_string(),
+            IPAddress,
+            (addr, _),
+            (addr == Ipv4Addr::from_octets([192, 168, 0, 1]))
+        );
+
+        builtin_conversion_function_simple_test!(
+            IpBuiltin {},
+            String,
+            "192.168.0.1/32".to_string(),
+            IPAddress,
+            (addr, Some(32)),
+            addr == Ipv4Addr::from_octets([192, 168, 0, 1])
+        );
+
+        builtin_conversion_function_simple_test!(
+            IpBuiltin {},
+            String,
+            "::1".to_string(),
+            IPAddress,
+            (addr, None),
+            addr == Ipv6Addr::LOCALHOST
+        );
+
+        builtin_conversion_function_simple_test!(
+            IpBuiltin {},
+            String,
+            "::1/128".to_string(),
+            IPAddress,
+            (addr, Some(128)),
+            addr == Ipv6Addr::LOCALHOST
+        );
+
+        assert_matches!(
+            *IpBuiltin {}
+                .interpw(Tuple(vec![Value::String("192.168.0.1/".to_string())]))
+                .expect_err("Could interpret call to ip builtin function with invalid format"),
+            BuiltinInterpError::RuntimeError(_)
+        );
+
+        assert_matches!(
+            *IpBuiltin {}
+                .interpw(Tuple(vec![Value::String("192.168.0.1/85".to_string())]))
+                .expect_err("Could interpret call to ip builtin function with invalid format"),
+            BuiltinInterpError::RuntimeError(_)
+        );
+
+        assert_matches!(
+            *IpBuiltin {}
+                .interpw(Tuple(vec![Value::String("::1/137".to_string())]))
+                .expect_err("Could interpret call to ip builtin function with invalid format"),
+            BuiltinInterpError::RuntimeError(_)
+        );
     }
 
     #[test]
@@ -1047,7 +1112,7 @@ mod builtin_function_interpreter_tests {
             Function(
                 b.name(),
                 b.return_type_calculator(),
-                b.params_type_checker(),
+                b.args_type_checker(),
                 || None,
             ),
         ));
@@ -1100,7 +1165,7 @@ mod builtin_function_interpreter_tests {
             Function(
                 b.name(),
                 b.return_type_calculator(),
-                b.params_type_checker(),
+                b.args_type_checker(),
                 || None,
             ),
         ));
@@ -1153,7 +1218,7 @@ mod builtin_function_interpreter_tests {
             Function(
                 b.name(),
                 b.return_type_calculator(),
-                b.params_type_checker(),
+                b.args_type_checker(),
                 || None,
             ),
         ));
@@ -1211,7 +1276,7 @@ mod builtin_function_interpreter_tests {
             Function(
                 b.name(),
                 b.return_type_calculator(),
-                b.params_type_checker(),
+                b.args_type_checker(),
                 || None,
             ),
         ));
@@ -1269,7 +1334,7 @@ mod builtin_function_interpreter_tests {
             Function(
                 b.name(),
                 b.return_type_calculator(),
-                b.params_type_checker(),
+                b.args_type_checker(),
                 || None,
             ),
         ));
@@ -1323,7 +1388,7 @@ mod builtin_function_interpreter_tests {
             Function(
                 b.name(),
                 b.return_type_calculator(),
-                b.params_type_checker(),
+                b.args_type_checker(),
                 || None,
             ),
         ));
@@ -1377,7 +1442,7 @@ mod builtin_function_interpreter_tests {
             Function(
                 b.name(),
                 b.return_type_calculator(),
-                b.params_type_checker(),
+                b.args_type_checker(),
                 || None,
             ),
         ));
@@ -1431,7 +1496,7 @@ mod builtin_function_interpreter_tests {
             Function(
                 b.name(),
                 b.return_type_calculator(),
-                b.params_type_checker(),
+                b.args_type_checker(),
                 || None,
             ),
         ));
@@ -1489,7 +1554,7 @@ mod builtin_function_interpreter_tests {
             Function(
                 b.name(),
                 b.return_type_calculator(),
-                b.params_type_checker(),
+                b.args_type_checker(),
                 || None,
             ),
         ));
@@ -1543,7 +1608,7 @@ mod builtin_function_interpreter_tests {
             Function(
                 b.name(),
                 b.return_type_calculator(),
-                b.params_type_checker(),
+                b.args_type_checker(),
                 || None,
             ),
         ));
@@ -1598,7 +1663,7 @@ mod builtin_function_interpreter_tests {
             Function(
                 b.name(),
                 b.return_type_calculator(),
-                b.params_type_checker(),
+                b.args_type_checker(),
                 || None,
             ),
         ));
@@ -1656,7 +1721,7 @@ mod builtin_function_interpreter_tests {
             Function(
                 b.name(),
                 b.return_type_calculator(),
-                b.params_type_checker(),
+                b.args_type_checker(),
                 || None,
             ),
         ));
@@ -1711,7 +1776,7 @@ mod builtin_function_interpreter_tests {
             Function(
                 b.name(),
                 b.return_type_calculator(),
-                b.params_type_checker(),
+                b.args_type_checker(),
                 || None,
             ),
         ));
@@ -1766,7 +1831,7 @@ mod builtin_function_interpreter_tests {
             Function(
                 b.name(),
                 b.return_type_calculator(),
-                b.params_type_checker(),
+                b.args_type_checker(),
                 || None,
             ),
         ));
@@ -1824,7 +1889,7 @@ mod builtin_function_interpreter_tests {
             Function(
                 b.name(),
                 b.return_type_calculator(),
-                b.params_type_checker(),
+                b.args_type_checker(),
                 || None,
             ),
         ));
@@ -1879,7 +1944,7 @@ mod builtin_function_interpreter_tests {
             Function(
                 b.name(),
                 b.return_type_calculator(),
-                b.params_type_checker(),
+                b.args_type_checker(),
                 || None,
             ),
         ));
@@ -1934,7 +1999,7 @@ mod builtin_function_interpreter_tests {
             Function(
                 b.name(),
                 b.return_type_calculator(),
-                b.params_type_checker(),
+                b.args_type_checker(),
                 || None,
             ),
         ));
@@ -1989,7 +2054,7 @@ mod builtin_function_interpreter_tests {
             Function(
                 b.name(),
                 b.return_type_calculator(),
-                b.params_type_checker(),
+                b.args_type_checker(),
                 || None,
             ),
         ));
@@ -2045,7 +2110,7 @@ mod builtin_function_interpreter_tests {
             Function(
                 b.name(),
                 b.return_type_calculator(),
-                b.params_type_checker(),
+                b.args_type_checker(),
                 || None,
             ),
         ));
@@ -2101,7 +2166,7 @@ mod builtin_function_interpreter_tests {
             Function(
                 b.name(),
                 b.return_type_calculator(),
-                b.params_type_checker(),
+                b.args_type_checker(),
                 || None,
             ),
         ));
@@ -2156,7 +2221,7 @@ mod builtin_function_interpreter_tests {
             Function(
                 b.name(),
                 b.return_type_calculator(),
-                b.params_type_checker(),
+                b.args_type_checker(),
                 || None,
             ),
         ));
@@ -2211,7 +2276,7 @@ mod builtin_function_interpreter_tests {
             Function(
                 b.name(),
                 b.return_type_calculator(),
-                b.params_type_checker(),
+                b.args_type_checker(),
                 || None,
             ),
         ));
@@ -2266,7 +2331,7 @@ mod builtin_function_interpreter_tests {
             Function(
                 b.name(),
                 b.return_type_calculator(),
-                b.params_type_checker(),
+                b.args_type_checker(),
                 || None,
             ),
         ));
@@ -2322,7 +2387,7 @@ mod builtin_function_interpreter_tests {
             Function(
                 b.name(),
                 b.return_type_calculator(),
-                b.params_type_checker(),
+                b.args_type_checker(),
                 || None,
             ),
         ));
@@ -2377,7 +2442,7 @@ mod builtin_function_interpreter_tests {
             Function(
                 b.name(),
                 b.return_type_calculator(),
-                b.params_type_checker(),
+                b.args_type_checker(),
                 || None,
             ),
         ));
@@ -2432,7 +2497,7 @@ mod builtin_function_interpreter_tests {
             Function(
                 b.name(),
                 b.return_type_calculator(),
-                b.params_type_checker(),
+                b.args_type_checker(),
                 || None,
             ),
         ));
@@ -2487,7 +2552,7 @@ mod builtin_function_interpreter_tests {
             Function(
                 b.name(),
                 b.return_type_calculator(),
-                b.params_type_checker(),
+                b.args_type_checker(),
                 || None,
             ),
         ));
@@ -2542,7 +2607,7 @@ mod builtin_function_interpreter_tests {
             Function(
                 b.name(),
                 b.return_type_calculator(),
-                b.params_type_checker(),
+                b.args_type_checker(),
                 || None,
             ),
         ));
@@ -2597,7 +2662,7 @@ mod builtin_function_interpreter_tests {
             Function(
                 b.name(),
                 b.return_type_calculator(),
-                b.params_type_checker(),
+                b.args_type_checker(),
                 || None,
             ),
         ));
@@ -2652,7 +2717,7 @@ mod builtin_function_interpreter_tests {
             Function(
                 b.name(),
                 b.return_type_calculator(),
-                b.params_type_checker(),
+                b.args_type_checker(),
                 || None,
             ),
         ));
@@ -2707,7 +2772,7 @@ mod builtin_function_interpreter_tests {
             Function(
                 b.name(),
                 b.return_type_calculator(),
-                b.params_type_checker(),
+                b.args_type_checker(),
                 || None,
             ),
         ));

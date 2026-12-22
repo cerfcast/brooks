@@ -728,13 +728,15 @@ impl AstVisitor<MelAnalysisContext, (), AnalysisLocatableError> for MelOptimizer
 
 #[cfg(test)]
 mod optimizer_tests {
-    use crate::mel::{
-        analysis::{Analyzed, MelAnalysisContext, MelTypeChecker},
-        ast::{AstVisitorDriver, BinaryExpr, Expr, PrefixExpr},
-        builtins::builtin_function_types,
-        compiler::compile,
-        optimize::{CompiledConstant, MelOptimizer},
-        types::Type,
+    use crate::{
+        environment::scope::Scope,
+        mel::{
+            analysis::{Analyzed, MelAnalysisContext, MelTypeChecker},
+            ast::{AstVisitorDriver, BinaryExpr, Expr, PrefixExpr},
+            compiler::compile,
+            optimize::{CompiledConstant, MelOptimizer},
+            types::{Type, builtin_function_types},
+        },
     };
     use std::{assert_matches, net::Ipv4Addr};
 
@@ -1221,6 +1223,48 @@ mod optimizer_tests {
                 constant: Some(CompiledConstant::IPAddress((ipa, None)))
             }
             if ipa ==Ipv4Addr::from_octets([8,8,8,8])
+        );
+    }
+
+    #[test]
+    fn test_wont_optimize_ip_builtin_call() {
+        let expr = "ip(a)";
+
+        let compile_result = compile(expr);
+        let ast = compile_result.expect("Compilation error");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelTypeChecker {};
+        let context = MelAnalysisContext::default();
+
+        let mut variable_type_scope: Scope<Type> = Scope::default();
+        variable_type_scope = variable_type_scope.insert("a", Type::String);
+
+        let context =
+            context.update_scopes(&(&builtin_function_types() + &variable_type_scope).into());
+
+        let result = driver
+            .visit(&ast, &visitor, context)
+            .expect("Could not analyze");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelOptimizer::new_with_builtin_optimizers();
+        let result = driver
+            .visit(&ast, &visitor, result)
+            .expect("Could not analyze");
+
+        let result = result.expr.expect("Could not get the analyzed expression");
+        let analyzed_expr = match result {
+            Expr::FunctionCall(analyzed) => analyzed.aug.clone(),
+            _ => todo!(),
+        };
+
+        assert_matches!(
+            analyzed_expr,
+            Analyzed {
+                tipe: Type::IPAddress,
+                constant: None,
+            }
         );
     }
 

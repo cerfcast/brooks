@@ -1070,14 +1070,14 @@ mod analyzed_serializer_tests {
     use crate::mel::types::{
         self, Struct,
         Type::{self, Function},
+        builtin_function_types,
     };
     use crate::mel::{
         analysis::{MelAnalysisContext, MelTypeChecker},
-        builtins::builtin_function_types,
         compiler::compile,
         optimize::MelOptimizer,
         serializer::{AstTextSerializer, AstTextSerializerContext, AstVisitorDriver},
-        types::SimpleParamTypeChecker,
+        types::BuiltinFunctionCallSimpleArgsTypeChecker,
     };
 
     #[test]
@@ -1235,7 +1235,7 @@ mod analyzed_serializer_tests {
                 "use".to_string(),
                 || Type::Integer,
                 || {
-                    Box::new(SimpleParamTypeChecker {
+                    Box::new(BuiltinFunctionCallSimpleArgsTypeChecker {
                         p: types::Tuple {
                             params: vec![Type::Integer],
                         },
@@ -1576,7 +1576,7 @@ mod analyzed_serializer_tests {
                 "callable".to_string(),
                 || Type::Boolean,
                 || {
-                    Box::new(SimpleParamTypeChecker {
+                    Box::new(BuiltinFunctionCallSimpleArgsTypeChecker {
                         p: types::Tuple {
                             params: vec![Type::Integer],
                         },
@@ -1642,6 +1642,30 @@ mod analyzed_serializer_tests {
         };
         let result = driver
             .visit(&result, &visitor, context)
+            .expect("Could not serialize");
+        pretty_assertions::assert_eq!(result.serialized, expected);
+    }
+
+    #[test]
+    fn serialize_analyzed_unoptimized_function_call_expr() {
+        let code = "ip(a)";
+        let expected = "Function Call:
+\tCallee:
+\t\tIdentifier: ip
+\tArguments:
+\t\tIdentifier: a";
+
+        let compile_result = compile(code);
+        let ast = compile_result.expect("Compilation error");
+
+        let driver = AstVisitorDriver {};
+        let visitor = AstTextSerializer {};
+        let context = AstTextSerializerContext {
+            serialized: "".to_string(),
+            indent: 0,
+        };
+        let result = driver
+            .visit(&ast, &visitor, context)
             .expect("Could not serialize");
         pretty_assertions::assert_eq!(result.serialized, expected);
     }

@@ -21,7 +21,10 @@ mod builtin_function_types_tests {
 
     use crate::mel::{
         builtins::IntegerBuiltin,
-        types::{ArgumentTypeList, BuiltinFunctionTypeCheckable, ParamsTypeCheckerError, Type},
+        types::{
+            ArgumentTypeList, BuiltinFunctionCallArgsTypeCheckerError,
+            BuiltinFunctionTypeCheckable, Type,
+        },
     };
 
     #[test]
@@ -36,7 +39,7 @@ mod builtin_function_types_tests {
     fn test_typecheck_builtin_function_integer_parameter_count_ok() {
         let b = IntegerBuiltin {};
 
-        let ptc = b.params_type_checker()();
+        let ptc = b.args_type_checker()();
 
         let arg_types = ArgumentTypeList {
             args: vec![Type::Integer],
@@ -46,14 +49,14 @@ mod builtin_function_types_tests {
 
     fn test_typecheck_builtin_function_integer_miscount() {
         let b = IntegerBuiltin {};
-        let ptc = b.params_type_checker()();
+        let ptc = b.args_type_checker()();
 
         let arg_types = ArgumentTypeList {
             args: vec![Type::Integer, Type::Integer],
         };
         assert_matches!(
             ptc.check(arg_types),
-            Err(ParamsTypeCheckerError::Miscount(1, 2))
+            Err(BuiltinFunctionCallArgsTypeCheckerError::Miscount(1, 2))
         );
     }
 }

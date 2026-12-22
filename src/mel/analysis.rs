@@ -29,7 +29,10 @@ use crate::{
         ast::{ComparisonOperator::NIP, PrefixExpr, PrefixOperator},
         error::{AnalysisAssertions, AnalysisError, AnalysisLocatableError},
         optimize::{CompiledConstant, MelOptimizer},
-        types::{ArgumentTypeList, ParamsTypeCheckerError, ParamsTypeCheckerGenerator},
+        types::{
+            ArgumentTypeList, BuiltinFunctionCallArgsTypeCheckerError,
+            BuiltinFunctionCallArgsTypeCheckerGenerator,
+        },
     },
 };
 
@@ -51,34 +54,35 @@ use crate::mel::{
 };
 
 /// A generator for something that implements [`ParamsStaticAnalyzer`].
-pub type ParamsStaticAnalyzerGenerator = fn() -> Option<Box<dyn ParamsStaticAnalyzer>>;
+pub type BuiltinFunctionCallArgsStaticAnalyzerGenerator =
+    fn() -> Option<Box<dyn BuiltinFunctionCallArgsStaticAnalyzer>>;
 
 /// Return a function that, when called, will (optionally) generate a static analyzer for a builtin function.
 pub trait BuiltinFunctionStaticAnalysis: Debug {
-    fn params_static_analyzer(&self) -> ParamsStaticAnalyzerGenerator {
+    fn params_static_analyzer(&self) -> BuiltinFunctionCallArgsStaticAnalyzerGenerator {
         || None
     }
 }
 
 #[derive(Debug)]
-pub enum ParamsStaticAnalyzerError {
+pub enum BuiltinFunctionCallArgsStaticAnalyzerError {
     Static(Box<dyn std::error::Error>),
 }
 
-impl Display for ParamsStaticAnalyzerError {
+impl Display for BuiltinFunctionCallArgsStaticAnalyzerError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            ParamsStaticAnalyzerError::Static(error) => write!(f, "{error}"),
+            BuiltinFunctionCallArgsStaticAnalyzerError::Static(error) => write!(f, "{error}"),
         }
     }
 }
 
 /// What is required do statically analyze the arguments to a call of a MEL builtin function.
-pub trait ParamsStaticAnalyzer {
+pub trait BuiltinFunctionCallArgsStaticAnalyzer {
     fn analyze(
         &self,
         args: &[Argument<()>],
-    ) -> Result<Vec<Argument<()>>, ParamsStaticAnalyzerError>;
+    ) -> Result<Vec<Argument<()>>, BuiltinFunctionCallArgsStaticAnalyzerError>;
 }
 
 #[derive(Debug, Clone)]
@@ -137,8 +141,8 @@ impl<A: Clone + Debug> Display for Expr<A> {
 #[derive(Debug, Clone, Default)]
 pub struct MelAnalysisContext {
     pub expr: Option<Expr<Analyzed>>,
-    pub ptcg: Option<ParamsTypeCheckerGenerator>,
-    pub psag: Option<ParamsStaticAnalyzerGenerator>,
+    pub ptcg: Option<BuiltinFunctionCallArgsTypeCheckerGenerator>,
+    pub psag: Option<BuiltinFunctionCallArgsStaticAnalyzerGenerator>,
     pub scopes: Scopes<Type>,
 }
 
@@ -159,7 +163,10 @@ impl MelAnalysisContext {
             scopes: new.clone(),
         }
     }
-    pub fn update_param_type_checker_generator(&self, ptcg: ParamsTypeCheckerGenerator) -> Self {
+    pub fn update_param_type_checker_generator(
+        &self,
+        ptcg: BuiltinFunctionCallArgsTypeCheckerGenerator,
+    ) -> Self {
         MelAnalysisContext {
             expr: self.expr.clone(),
             ptcg: Some(ptcg),
@@ -169,7 +176,7 @@ impl MelAnalysisContext {
     }
     pub fn update_param_static_analyzer_generator(
         &self,
-        psag: ParamsStaticAnalyzerGenerator,
+        psag: BuiltinFunctionCallArgsStaticAnalyzerGenerator,
     ) -> Self {
         MelAnalysisContext {
             expr: self.expr.clone(),
@@ -337,10 +344,10 @@ impl AstVisitor<MelAnalysisContext, (), AnalysisLocatableError> for MelTypeCheck
         })
         .map_err(|e| {
             let error = match e {
-                ParamsTypeCheckerError::Miscount(expected, actual) => {
+                BuiltinFunctionCallArgsTypeCheckerError::Miscount(expected, actual) => {
                     AnalysisError::Miscount(expected, actual)
                 }
-                ParamsTypeCheckerError::Mismatch(expected, actual) => {
+                BuiltinFunctionCallArgsTypeCheckerError::Mismatch(expected, actual) => {
                     AnalysisError::Mismatch(expected, actual)
                 }
             };
@@ -349,18 +356,6 @@ impl AstVisitor<MelAnalysisContext, (), AnalysisLocatableError> for MelTypeCheck
                 location: ast.location.clone(),
             }
         })?;
-
-        /*
-        let analyzed_args = psa.analyze(analyzed_args).map_err(|e| {
-            let analysis_error = AnalysisError::Static(CompilerLocatableError {
-                error: CompilerError::SyntaxError(format!("{e}")),
-                location: ast.location.clone(),
-            });
-            AnalysisLocatableError {
-                error: analysis_error.into(),
-                location: ast.location.clone(),
-            }
-        })?;*/
 
         Ok(
             context.update_expr(Expr::ArgumentList(Arc::new(ArgumentList {
@@ -761,12 +756,11 @@ impl AstVisitor<MelAnalysisContext, (), AnalysisLocatableError> for MelTypeCheck
 mod type_check_tests {
     use crate::common::TextLocation;
     use crate::mel::MEL_USER_SET_VARIABLE_STRUCT_NAME;
-    use crate::mel::builtins::{
-        IntegerBuiltin, RealBuiltin, StringBuiltin, builtin_function_types,
-    };
+    use crate::mel::builtins::{IntegerBuiltin, RealBuiltin, StringBuiltin};
     use crate::mel::types::Type::{IPAddress, Real};
     use crate::mel::types::{
-        BuiltinFunctionTypeCheckable, SimpleParamTypeChecker, minimal_core_variable_types,
+        BuiltinFunctionCallSimpleArgsTypeChecker, BuiltinFunctionTypeCheckable,
+        builtin_function_types, minimal_core_variable_types,
     };
     use crate::mel::{
         analysis::{AnalysisError, Analyzed, MelAnalysisContext, MelTypeChecker},
@@ -1296,7 +1290,7 @@ mod type_check_tests {
             Function(
                 b.name(),
                 b.return_type_calculator(),
-                b.params_type_checker(),
+                b.args_type_checker(),
                 || None,
             ),
         ));
@@ -1333,7 +1327,7 @@ mod type_check_tests {
             Function(
                 b.name(),
                 b.return_type_calculator(),
-                b.params_type_checker(),
+                b.args_type_checker(),
                 || None,
             ),
         ));
@@ -1370,7 +1364,7 @@ mod type_check_tests {
             Function(
                 b.name(),
                 b.return_type_calculator(),
-                b.params_type_checker(),
+                b.args_type_checker(),
                 || None,
             ),
         ));
@@ -1406,7 +1400,7 @@ mod type_check_tests {
                 "testing".to_string(),
                 || Type::Integer,
                 || {
-                    Box::new(SimpleParamTypeChecker {
+                    Box::new(BuiltinFunctionCallSimpleArgsTypeChecker {
                         p: types::Tuple {
                             params: vec![Type::Integer],
                         },
@@ -1457,7 +1451,7 @@ mod type_check_tests {
                 "testing".to_string(),
                 || Type::Integer,
                 || {
-                    Box::new(SimpleParamTypeChecker {
+                    Box::new(BuiltinFunctionCallSimpleArgsTypeChecker {
                         p: types::Tuple {
                             params: vec![Type::Integer],
                         },
@@ -1494,7 +1488,7 @@ mod type_check_tests {
                 "use".to_string(),
                 || Type::Integer,
                 || {
-                    Box::new(SimpleParamTypeChecker {
+                    Box::new(BuiltinFunctionCallSimpleArgsTypeChecker {
                         p: types::Tuple {
                             params: vec![Type::Integer, Type::String],
                         },
@@ -1528,7 +1522,7 @@ mod type_check_tests {
                 "use_me".to_string(),
                 || Type::Integer,
                 || {
-                    Box::new(SimpleParamTypeChecker {
+                    Box::new(BuiltinFunctionCallSimpleArgsTypeChecker {
                         p: types::Tuple {
                             params: vec![Type::Integer],
                         },
@@ -1579,7 +1573,7 @@ mod type_check_tests {
                 "use_me".to_string(),
                 || Type::Integer,
                 || {
-                    Box::new(SimpleParamTypeChecker {
+                    Box::new(BuiltinFunctionCallSimpleArgsTypeChecker {
                         p: types::Tuple {
                             params: vec![Type::Integer, Type::String],
                         },
@@ -1630,7 +1624,7 @@ mod type_check_tests {
                 "use_me".to_string(),
                 || Type::Integer,
                 || {
-                    Box::new(SimpleParamTypeChecker {
+                    Box::new(BuiltinFunctionCallSimpleArgsTypeChecker {
                         p: types::Tuple {
                             params: vec![Type::Integer, Type::Integer],
                         },
@@ -1674,7 +1668,7 @@ mod type_check_tests {
                 "use_me".to_string(),
                 || Type::Integer,
                 || {
-                    Box::new(SimpleParamTypeChecker {
+                    Box::new(BuiltinFunctionCallSimpleArgsTypeChecker {
                         p: types::Tuple {
                             params: vec![Type::Integer],
                         },
@@ -1727,7 +1721,7 @@ mod type_check_tests {
                 "use_me".to_string(),
                 || Type::Boolean,
                 || {
-                    Box::new(SimpleParamTypeChecker {
+                    Box::new(BuiltinFunctionCallSimpleArgsTypeChecker {
                         p: types::Tuple {
                             params: vec![Type::Integer],
                         },

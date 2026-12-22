@@ -126,7 +126,7 @@ impl From<&Value> for Type {
             Value::Function(builtin_function) => Type::Function(
                 builtin_function.name(),
                 builtin_function.return_type_calculator(),
-                builtin_function.params_type_checker(),
+                builtin_function.args_type_checker(),
                 builtin_function.params_static_analyzer(),
             ),
             Value::Struct(struct_value) => Type::Struct(struct_value.tpe.clone()),

@@ -27,10 +27,17 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     environment::scope::Scope,
-    mel::{MEL_USER_SET_VARIABLE_STRUCT_NAME, analysis::ParamsStaticAnalyzerGenerator},
+    mel::{
+        MEL_USER_SET_VARIABLE_STRUCT_NAME,
+        analysis::{BuiltinFunctionCallArgsStaticAnalyzerGenerator, BuiltinFunctionStaticAnalysis},
+        builtins::{
+            Add_Query_MultiBuiltin, Add_QueryBuiltin, BooleanBuiltin, IntegerBuiltin, IpBuiltin,
+            Keep_Query_MultiBuiltin, LowerBuiltin, Match_ReplaceBuiltin, MatchBuiltin,
+            Path_ElementBuiltin, Path_ElementsBuiltin, RealBuiltin, Remove_Query_MultiBuiltin,
+            Remove_QueryBuiltin, StringBuiltin, UnsignedBuiltin, UpperBuiltin,
+        },
+    },
 };
-
-//BEGIN: Types
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -112,8 +119,8 @@ pub enum Type {
     Function(
         String,
         ReturnTypeCalculator,
-        ParamsTypeCheckerGenerator,
-        ParamsStaticAnalyzerGenerator,
+        BuiltinFunctionCallArgsTypeCheckerGenerator,
+        BuiltinFunctionCallArgsStaticAnalyzerGenerator,
     ),
     Struct(Struct),
     #[default]
@@ -184,40 +191,37 @@ impl Struct {
 /// What is required to calculate type information of a MEL builtin function.
 pub trait BuiltinFunctionTypeCheckable: Debug {
     fn name(&self) -> String;
-    fn params_type_checker(&self) -> ParamsTypeCheckerGenerator;
+    fn args_type_checker(&self) -> BuiltinFunctionCallArgsTypeCheckerGenerator;
     fn return_type_calculator(&self) -> ReturnTypeCalculator;
 }
 
 /// A function that, when called, will return the type of the return type of a MEL function.
 pub type ReturnTypeCalculator = fn() -> Type;
 
-//BEGIN: ParamsTypeChecker trait
-
 #[derive(Debug)]
-pub enum ParamsTypeCheckerError {
+pub enum BuiltinFunctionCallArgsTypeCheckerError {
     Miscount(usize, usize),
     Mismatch(Type, Type),
 }
 
 /// What is required to type check the arguments of a call of a MEL builtin function.
 #[allow(clippy::result_large_err)]
-pub trait ParamsTypeChecker: Display {
-    fn check(&self, args: ArgumentTypeList) -> Result<(), ParamsTypeCheckerError>;
+pub trait BuiltinFunctionCallArgsTypeChecker: Display {
+    fn check(&self, args: ArgumentTypeList) -> Result<(), BuiltinFunctionCallArgsTypeCheckerError>;
 }
 
 /// A function that, when called, will return an object that can type check arguments of a call to a MEL builtin function.
-pub type ParamsTypeCheckerGenerator = fn() -> Box<dyn ParamsTypeChecker>;
+pub type BuiltinFunctionCallArgsTypeCheckerGenerator =
+    fn() -> Box<dyn BuiltinFunctionCallArgsTypeChecker>;
 
-//BEGIN: Simple MEL function parameter type checker.
-
-pub struct SimpleParamTypeChecker {
+pub struct BuiltinFunctionCallSimpleArgsTypeChecker {
     pub p: Tuple,
 }
 
-impl ParamsTypeChecker for SimpleParamTypeChecker {
-    fn check(&self, a: ArgumentTypeList) -> Result<(), ParamsTypeCheckerError> {
+impl BuiltinFunctionCallArgsTypeChecker for BuiltinFunctionCallSimpleArgsTypeChecker {
+    fn check(&self, a: ArgumentTypeList) -> Result<(), BuiltinFunctionCallArgsTypeCheckerError> {
         if self.p.params.len() != a.args.len() {
-            return Err(ParamsTypeCheckerError::Miscount(
+            return Err(BuiltinFunctionCallArgsTypeCheckerError::Miscount(
                 self.p.params.len(),
                 a.args.len(),
             ));
@@ -225,7 +229,10 @@ impl ParamsTypeChecker for SimpleParamTypeChecker {
 
         for (p, a) in self.p.params.iter().zip(&a.args) {
             if *p != *a {
-                return Err(ParamsTypeCheckerError::Mismatch(p.clone(), a.clone()));
+                return Err(BuiltinFunctionCallArgsTypeCheckerError::Mismatch(
+                    p.clone(),
+                    a.clone(),
+                ));
             }
         }
 
@@ -233,7 +240,7 @@ impl ParamsTypeChecker for SimpleParamTypeChecker {
     }
 }
 
-impl Display for SimpleParamTypeChecker {
+impl Display for BuiltinFunctionCallSimpleArgsTypeChecker {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
@@ -248,29 +255,87 @@ impl Display for SimpleParamTypeChecker {
     }
 }
 
-//BEGIN: Simple MEL function parameter type checker for polymorphic functions.
-
-pub struct TypelessParamTypeChecker {
+pub struct BuiltinFunctionCallTypelessArgsTypeChecker {
     pub count: usize,
 }
 
-impl ParamsTypeChecker for TypelessParamTypeChecker {
-    fn check(&self, a: ArgumentTypeList) -> Result<(), ParamsTypeCheckerError> {
+impl BuiltinFunctionCallArgsTypeChecker for BuiltinFunctionCallTypelessArgsTypeChecker {
+    fn check(&self, a: ArgumentTypeList) -> Result<(), BuiltinFunctionCallArgsTypeCheckerError> {
         if self.count != a.args.len() {
-            return Err(ParamsTypeCheckerError::Miscount(self.count, a.args.len()));
+            return Err(BuiltinFunctionCallArgsTypeCheckerError::Miscount(
+                self.count,
+                a.args.len(),
+            ));
         }
 
         Ok(())
     }
 }
 
-impl Display for TypelessParamTypeChecker {
+impl Display for BuiltinFunctionCallTypelessArgsTypeChecker {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", ["Any"].repeat(self.count).join(","))
     }
 }
 
-//BEGIN: Convenience functions for populating [`Scope<Types>`] for [`mel::analysis::analyze`].
+macro_rules! add_builtin_function_type_to_scope {
+    ($scope:ident, $builtin:ident) => {
+        $scope.insert(
+            &$builtin.name(),
+            Type::Function(
+                $builtin.name(),
+                $builtin.return_type_calculator(),
+                $builtin.args_type_checker(),
+                (&($builtin) as &dyn BuiltinFunctionStaticAnalysis).params_static_analyzer(),
+            ),
+        )
+    };
+}
+
+/// Create a scope that contains the types of the MEL builtin functions.
+pub fn builtin_function_types() -> Scope<Type> {
+    let path_element = Path_ElementBuiltin {};
+    let path_elements = Path_ElementsBuiltin {};
+    let mtch = MatchBuiltin {};
+    let match_replace = Match_ReplaceBuiltin {};
+    let add_query = Add_QueryBuiltin {};
+    let add_query_multi = Add_Query_MultiBuiltin {};
+    let remove_query = Remove_QueryBuiltin {};
+    let remove_query_multi = Remove_Query_MultiBuiltin {};
+    let keep_query_multi = Keep_Query_MultiBuiltin {};
+    let lower = LowerBuiltin {};
+    let upper = UpperBuiltin {};
+
+    // Builtin conversion functions.
+    let boolean = BooleanBuiltin {};
+    let integer = IntegerBuiltin {};
+    let unsigned = UnsignedBuiltin {};
+    let string = StringBuiltin {};
+    let real = RealBuiltin {};
+    let ip = IpBuiltin {};
+
+    let mut scopes = Scope::<Type>::default();
+    scopes = add_builtin_function_type_to_scope!(scopes, path_element);
+    scopes = add_builtin_function_type_to_scope!(scopes, path_elements);
+    scopes = add_builtin_function_type_to_scope!(scopes, mtch);
+    scopes = add_builtin_function_type_to_scope!(scopes, match_replace);
+    scopes = add_builtin_function_type_to_scope!(scopes, add_query);
+    scopes = add_builtin_function_type_to_scope!(scopes, add_query_multi);
+    scopes = add_builtin_function_type_to_scope!(scopes, remove_query);
+    scopes = add_builtin_function_type_to_scope!(scopes, remove_query_multi);
+    scopes = add_builtin_function_type_to_scope!(scopes, keep_query_multi);
+    scopes = add_builtin_function_type_to_scope!(scopes, lower);
+    scopes = add_builtin_function_type_to_scope!(scopes, upper);
+
+    scopes = add_builtin_function_type_to_scope!(scopes, boolean);
+    scopes = add_builtin_function_type_to_scope!(scopes, integer);
+    scopes = add_builtin_function_type_to_scope!(scopes, real);
+    scopes = add_builtin_function_type_to_scope!(scopes, string);
+    scopes = add_builtin_function_type_to_scope!(scopes, unsigned);
+    scopes = add_builtin_function_type_to_scope!(scopes, ip);
+
+    scopes
+}
 
 pub fn mel_empty_header_type(wild: bool) -> Struct {
     let mut ht = Struct::new("h");

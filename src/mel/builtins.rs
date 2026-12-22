@@ -17,16 +17,15 @@
 
 //! Type and static analyzers of MEL builtin functions.
 
-use std::{fmt::Debug, net::IpAddr};
+use std::fmt::Debug;
 
 use brooks_macros::builtin_function;
 
 use crate::{
-    environment::scope::Scope,
     mel::{
         analysis::{
-            BuiltinFunctionStaticAnalysis, ParamsStaticAnalyzer, ParamsStaticAnalyzerError,
-            ParamsStaticAnalyzerGenerator,
+            BuiltinFunctionCallArgsStaticAnalyzer, BuiltinFunctionCallArgsStaticAnalyzerError,
+            BuiltinFunctionCallArgsStaticAnalyzerGenerator, BuiltinFunctionStaticAnalysis,
         },
         ast::{
             self, Argument,
@@ -34,10 +33,12 @@ use crate::{
         },
         interpreter::interpret::BuiltinInterpretableFunction,
         types::{
-            BuiltinFunctionTypeCheckable, ParamsTypeCheckerGenerator, ReturnTypeCalculator,
-            SimpleParamTypeChecker, Tuple, Type, TypelessParamTypeChecker,
+            BuiltinFunctionCallArgsTypeCheckerGenerator, BuiltinFunctionCallSimpleArgsTypeChecker,
+            BuiltinFunctionCallTypelessArgsTypeChecker, BuiltinFunctionTypeCheckable,
+            ReturnTypeCalculator, Tuple, Type,
         },
     },
+    utils::parse_ip_and_netmask,
 };
 
 #[allow(non_camel_case_types)]
@@ -103,8 +104,8 @@ impl BuiltinFunctionTypeCheckable for BooleanBuiltin {
         "boolean".to_string()
     }
 
-    fn params_type_checker(&self) -> ParamsTypeCheckerGenerator {
-        || Box::new(TypelessParamTypeChecker { count: 1 })
+    fn args_type_checker(&self) -> BuiltinFunctionCallArgsTypeCheckerGenerator {
+        || Box::new(BuiltinFunctionCallTypelessArgsTypeChecker { count: 1 })
     }
 
     fn return_type_calculator(&self) -> ReturnTypeCalculator {
@@ -112,7 +113,7 @@ impl BuiltinFunctionTypeCheckable for BooleanBuiltin {
     }
 }
 impl BuiltinFunctionStaticAnalysis for BooleanBuiltin {
-    fn params_static_analyzer(&self) -> ParamsStaticAnalyzerGenerator {
+    fn params_static_analyzer(&self) -> BuiltinFunctionCallArgsStaticAnalyzerGenerator {
         || None
     }
 }
@@ -125,8 +126,8 @@ impl BuiltinFunctionTypeCheckable for IntegerBuiltin {
         "integer".to_string()
     }
 
-    fn params_type_checker(&self) -> ParamsTypeCheckerGenerator {
-        || Box::new(TypelessParamTypeChecker { count: 1 })
+    fn args_type_checker(&self) -> BuiltinFunctionCallArgsTypeCheckerGenerator {
+        || Box::new(BuiltinFunctionCallTypelessArgsTypeChecker { count: 1 })
     }
 
     fn return_type_calculator(&self) -> ReturnTypeCalculator {
@@ -134,7 +135,7 @@ impl BuiltinFunctionTypeCheckable for IntegerBuiltin {
     }
 }
 impl BuiltinFunctionStaticAnalysis for IntegerBuiltin {
-    fn params_static_analyzer(&self) -> ParamsStaticAnalyzerGenerator {
+    fn params_static_analyzer(&self) -> BuiltinFunctionCallArgsStaticAnalyzerGenerator {
         || None
     }
 }
@@ -147,8 +148,8 @@ impl BuiltinFunctionTypeCheckable for UnsignedBuiltin {
         "unsigned".to_string()
     }
 
-    fn params_type_checker(&self) -> ParamsTypeCheckerGenerator {
-        || Box::new(TypelessParamTypeChecker { count: 1 })
+    fn args_type_checker(&self) -> BuiltinFunctionCallArgsTypeCheckerGenerator {
+        || Box::new(BuiltinFunctionCallTypelessArgsTypeChecker { count: 1 })
     }
 
     fn return_type_calculator(&self) -> ReturnTypeCalculator {
@@ -156,7 +157,7 @@ impl BuiltinFunctionTypeCheckable for UnsignedBuiltin {
     }
 }
 impl BuiltinFunctionStaticAnalysis for UnsignedBuiltin {
-    fn params_static_analyzer(&self) -> ParamsStaticAnalyzerGenerator {
+    fn params_static_analyzer(&self) -> BuiltinFunctionCallArgsStaticAnalyzerGenerator {
         || None
     }
 }
@@ -169,8 +170,8 @@ impl BuiltinFunctionTypeCheckable for RealBuiltin {
         "real".to_string()
     }
 
-    fn params_type_checker(&self) -> ParamsTypeCheckerGenerator {
-        || Box::new(TypelessParamTypeChecker { count: 1 })
+    fn args_type_checker(&self) -> BuiltinFunctionCallArgsTypeCheckerGenerator {
+        || Box::new(BuiltinFunctionCallTypelessArgsTypeChecker { count: 1 })
     }
 
     fn return_type_calculator(&self) -> ReturnTypeCalculator {
@@ -178,7 +179,7 @@ impl BuiltinFunctionTypeCheckable for RealBuiltin {
     }
 }
 impl BuiltinFunctionStaticAnalysis for RealBuiltin {
-    fn params_static_analyzer(&self) -> ParamsStaticAnalyzerGenerator {
+    fn params_static_analyzer(&self) -> BuiltinFunctionCallArgsStaticAnalyzerGenerator {
         || None
     }
 }
@@ -191,8 +192,8 @@ impl BuiltinFunctionTypeCheckable for StringBuiltin {
         "string".to_string()
     }
 
-    fn params_type_checker(&self) -> ParamsTypeCheckerGenerator {
-        || Box::new(TypelessParamTypeChecker { count: 1 })
+    fn args_type_checker(&self) -> BuiltinFunctionCallArgsTypeCheckerGenerator {
+        || Box::new(BuiltinFunctionCallTypelessArgsTypeChecker { count: 1 })
     }
 
     fn return_type_calculator(&self) -> ReturnTypeCalculator {
@@ -200,7 +201,7 @@ impl BuiltinFunctionTypeCheckable for StringBuiltin {
     }
 }
 impl BuiltinFunctionStaticAnalysis for StringBuiltin {
-    fn params_static_analyzer(&self) -> ParamsStaticAnalyzerGenerator {
+    fn params_static_analyzer(&self) -> BuiltinFunctionCallArgsStaticAnalyzerGenerator {
         || None
     }
 }
@@ -213,8 +214,8 @@ impl BuiltinFunctionTypeCheckable for IpBuiltin {
         "ip".to_string()
     }
 
-    fn params_type_checker(&self) -> ParamsTypeCheckerGenerator {
-        || Box::new(TypelessParamTypeChecker { count: 1 })
+    fn args_type_checker(&self) -> BuiltinFunctionCallArgsTypeCheckerGenerator {
+        || Box::new(BuiltinFunctionCallTypelessArgsTypeChecker { count: 1 })
     }
 
     fn return_type_calculator(&self) -> ReturnTypeCalculator {
@@ -225,11 +226,11 @@ impl BuiltinFunctionTypeCheckable for IpBuiltin {
 #[derive(Debug, Clone)]
 pub(crate) struct BuiltinFunctionIpStaticAnalyzer {}
 
-impl ParamsStaticAnalyzer for BuiltinFunctionIpStaticAnalyzer {
+impl BuiltinFunctionCallArgsStaticAnalyzer for BuiltinFunctionIpStaticAnalyzer {
     fn analyze(
         &self,
         args: &[Argument<()>],
-    ) -> Result<Vec<Argument<()>>, ParamsStaticAnalyzerError> {
+    ) -> Result<Vec<Argument<()>>, BuiltinFunctionCallArgsStaticAnalyzerError> {
         let mut args = args.to_vec();
         if let Expr::Literal(ast::Literal::String(raw_ip_str), text_location, _) = &args[0].expr {
             let (parsed_ip, parsed_nm) = parse_ip_and_netmask(&raw_ip_str.literal)
@@ -252,66 +253,7 @@ impl ParamsStaticAnalyzer for BuiltinFunctionIpStaticAnalyzer {
     }
 }
 impl BuiltinFunctionStaticAnalysis for IpBuiltin {
-    fn params_static_analyzer(&self) -> ParamsStaticAnalyzerGenerator {
+    fn params_static_analyzer(&self) -> BuiltinFunctionCallArgsStaticAnalyzerGenerator {
         || Some(Box::new(BuiltinFunctionIpStaticAnalyzer {}))
     }
-}
-
-macro_rules! add_builtin_function_type_to_scope {
-    ($scope:ident, $builtin:ident) => {
-        $scope.insert(
-            &$builtin.name(),
-            Type::Function(
-                $builtin.name(),
-                $builtin.return_type_calculator(),
-                $builtin.params_type_checker(),
-                (&($builtin) as &dyn BuiltinFunctionStaticAnalysis).params_static_analyzer(),
-            ),
-        )
-    };
-}
-
-/// Create a scope that contains the types of the MEL builtin functions.
-pub fn builtin_function_types() -> Scope<Type> {
-    let path_element = Path_ElementBuiltin {};
-    let path_elements = Path_ElementsBuiltin {};
-    let mtch = MatchBuiltin {};
-    let match_replace = Match_ReplaceBuiltin {};
-    let add_query = Add_QueryBuiltin {};
-    let add_query_multi = Add_Query_MultiBuiltin {};
-    let remove_query = Remove_QueryBuiltin {};
-    let remove_query_multi = Remove_Query_MultiBuiltin {};
-    let keep_query_multi = Keep_Query_MultiBuiltin {};
-    let lower = LowerBuiltin {};
-    let upper = UpperBuiltin {};
-
-    // Builtin conversion functions.
-    let boolean = BooleanBuiltin {};
-    let integer = IntegerBuiltin {};
-    let unsigned = UnsignedBuiltin {};
-    let string = StringBuiltin {};
-    let real = RealBuiltin {};
-    let ip = IpBuiltin {};
-
-    let mut scopes = Scope::<Type>::default();
-    scopes = add_builtin_function_type_to_scope!(scopes, path_element);
-    scopes = add_builtin_function_type_to_scope!(scopes, path_elements);
-    scopes = add_builtin_function_type_to_scope!(scopes, mtch);
-    scopes = add_builtin_function_type_to_scope!(scopes, match_replace);
-    scopes = add_builtin_function_type_to_scope!(scopes, add_query);
-    scopes = add_builtin_function_type_to_scope!(scopes, add_query_multi);
-    scopes = add_builtin_function_type_to_scope!(scopes, remove_query);
-    scopes = add_builtin_function_type_to_scope!(scopes, remove_query_multi);
-    scopes = add_builtin_function_type_to_scope!(scopes, keep_query_multi);
-    scopes = add_builtin_function_type_to_scope!(scopes, lower);
-    scopes = add_builtin_function_type_to_scope!(scopes, upper);
-
-    scopes = add_builtin_function_type_to_scope!(scopes, boolean);
-    scopes = add_builtin_function_type_to_scope!(scopes, integer);
-    scopes = add_builtin_function_type_to_scope!(scopes, real);
-    scopes = add_builtin_function_type_to_scope!(scopes, string);
-    scopes = add_builtin_function_type_to_scope!(scopes, unsigned);
-    scopes = add_builtin_function_type_to_scope!(scopes, ip);
-
-    scopes
 }
