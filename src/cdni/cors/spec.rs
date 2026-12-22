@@ -20,7 +20,7 @@
 use crate::macros::IntoCdniMetadata;
 use brooks_macros::CdniMetadata;
 
-use regex::Regex;
+use regex_lite::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 

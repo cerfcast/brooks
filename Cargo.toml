@@ -14,7 +14,6 @@ pretty_assertions = "1.4.1"
 tree-sitter = "0.27.1"
 tree-sitter-mel = { path = "parser" }
 brooks-macros = { path = "macros" }
-regex = "1.12.4"
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = { version = "1.0.150" }
 http = "1.4.2"
@@ -28,6 +27,7 @@ zlib-rs = "0.6.8"
 flate2 = "1.1.11"
 uuid = "1.29.2"
 rand = "0.10.4"
+regex-lite = "0.1.9"
 
 [features]
 default = ["dcdn"]
