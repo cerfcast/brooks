@@ -64,15 +64,17 @@ pub trait BuiltinFunctionStaticAnalysis: Debug {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum BuiltinFunctionCallArgsStaticAnalyzerError {
-    Static(Box<dyn std::error::Error>),
+    Syntax(Box<String>),
 }
 
 impl Display for BuiltinFunctionCallArgsStaticAnalyzerError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            BuiltinFunctionCallArgsStaticAnalyzerError::Static(error) => write!(f, "{error}"),
+            BuiltinFunctionCallArgsStaticAnalyzerError::Syntax(error) => {
+                write!(f, "Syntax error: {error}")
+            }
         }
     }
 }
@@ -761,6 +763,7 @@ impl AstVisitor<MelAnalysisContext, (), AnalysisLocatableError> for MelTypeCheck
 mod type_check_tests {
     use crate::common::TextLocation;
     use crate::mel::MEL_USER_SET_VARIABLE_STRUCT_NAME;
+    use crate::mel::analysis::BuiltinFunctionCallArgsStaticAnalyzerError;
     use crate::mel::builtins::{IntegerBuiltin, RealBuiltin, StringBuiltin};
     use crate::mel::types::Type::{IPAddress, Real};
     use crate::mel::types::{

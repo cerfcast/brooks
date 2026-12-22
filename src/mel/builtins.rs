@@ -233,8 +233,10 @@ impl BuiltinFunctionCallArgsStaticAnalyzer for BuiltinFunctionIpStaticAnalyzer {
     ) -> Result<Vec<Argument<()>>, BuiltinFunctionCallArgsStaticAnalyzerError> {
         let mut args = args.to_vec();
         if let Expr::Literal(ast::Literal::String(raw_ip_str), text_location, _) = &args[0].expr {
-            let (parsed_ip, parsed_nm) = parse_ip_and_netmask(&raw_ip_str.literal)
-                .map_err(|e| BuiltinFunctionCallArgsStaticAnalyzerError::Static(Box::new(e)))?;
+            let (parsed_ip, parsed_nm) =
+                parse_ip_and_netmask(&raw_ip_str.literal).map_err(|e| {
+                    BuiltinFunctionCallArgsStaticAnalyzerError::Syntax(e.to_string().into())
+                })?;
 
             args[0] = Argument {
                 expr: Literal(
