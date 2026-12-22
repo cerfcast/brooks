@@ -214,7 +214,7 @@ pub fn builtin_function_interpreter(attr: TokenStream, item: TokenStream) -> Tok
             }
 
         }
-        impl #x BuiltinFunction for #name #y #z { }
+        impl #x BuiltinInterpretableFunction for #name #y #z { }
     };
 
     generated.into()
@@ -255,7 +255,7 @@ pub fn builtin_function(attr: TokenStream, item: TokenStream) -> TokenStream {
 
     let generated = quote! {
         #ast
-        impl #x BuiltinFunctionType for #name #y #z {
+        impl #x BuiltinFunctionTypeCheckable for #name #y #z {
             fn name(&self) -> String {
                 #builtin_name.to_string()
             }
@@ -271,6 +271,9 @@ pub fn builtin_function(attr: TokenStream, item: TokenStream) -> TokenStream {
     }
 
         }
+
+    impl #x BuiltinFunctionStaticAnalysis for #name #y #z { }
+
     };
 
     generated.into()

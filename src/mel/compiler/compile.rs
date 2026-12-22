@@ -18,7 +18,6 @@
 use regex::RegexBuilder;
 use std::collections::HashMap;
 use std::fmt::Debug;
-use std::net::IpAddr;
 use std::sync::Arc;
 use tree_sitter::{self, Node};
 
@@ -178,12 +177,6 @@ pub trait SyntaxVisitor<T>: Sized {
         driver: &SyntaxVisitorDriver,
     ) -> SyntaxVisitorResult<T>;
     fn visit_regex_literal(
-        &self,
-        syntax: Node,
-        context: T,
-        driver: &SyntaxVisitorDriver,
-    ) -> SyntaxVisitorResult<T>;
-    fn visit_ipaddress_literal(
         &self,
         syntax: Node,
         context: T,
@@ -945,62 +938,6 @@ impl SyntaxVisitor<MELCompilerContext> for MELCompiler {
             (),
         )))
     }
-
-    fn visit_ipaddress_literal(
-        &self,
-        syntax: Node,
-        _context: MELCompilerContext,
-        _driver: &SyntaxVisitorDriver,
-    ) -> SyntaxVisitorResult<MELCompilerContext> {
-        let literal =
-            syntax
-                .utf8_text(self.source.as_bytes())
-                .map_err(|_| CompilerLocatableError {
-                    error: CompilerError::InvalidRange,
-                    location: syntax.into(),
-                })?;
-
-        let (ip_addr_literal, nm) = if let Some(nm_index) = literal.find("/") {
-            let nm_literal = literal[nm_index + 1..].to_string();
-            let nm: usize = nm_literal.parse().map_err(|e| CompilerLocatableError {
-                error: CompilerError::BadLiteral(format!(
-                    "Could not parse netmask from {}: {}",
-                    nm_literal, e
-                )),
-                location: syntax.into(),
-            })?;
-
-            if nm > 32 {
-                return Err(CompilerLocatableError {
-                    error: CompilerError::BadLiteral(format!(
-                        "Netmask cannot be greater than 32 ({nm})",
-                    )),
-                    location: syntax.into(),
-                });
-            }
-            (literal[0..nm_index].to_string(), Some(nm))
-        } else {
-            (literal.to_string(), None)
-        };
-
-        let ip_addr: IpAddr =
-            ip_addr_literal
-                .parse::<IpAddr>()
-                .map_err(|e| CompilerLocatableError {
-                    error: CompilerError::BadLiteral(e.to_string()),
-                    location: syntax.into(),
-                })?;
-
-        Ok(MELCompilerContext::Expr(Expr::Literal(
-            ast::Literal::IPAddress(ast::IPAddressLiteral {
-                literal: ip_addr,
-                nm,
-            }),
-            syntax.into(),
-            (),
-        )))
-    }
-
     fn visit_prefix_expr(
         &self,
         syntax: Node,
@@ -1199,13 +1136,6 @@ impl SyntaxVisitorDriver {
                 U::visit_regex_literal as fn(&U, Node, _, &Self) -> SyntaxVisitorResult<T>,
             );
         });
-        ast::IPAddressLiteral::name().iter().for_each(|name| {
-            hm.insert(
-                name.clone(),
-                U::visit_ipaddress_literal as fn(&U, Node, _, &Self) -> SyntaxVisitorResult<T>,
-            );
-        });
-
         // All error nodes should be handled before doing a walk.
         if node.is_error() || node.is_missing() || node.is_extra() {
             Err(CompilerLocatableError {

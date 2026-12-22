@@ -29,13 +29,15 @@ use crate::{
     environment::scope::Scope,
     mel::{
         builtins::{
-            Add_Query_MultiBuiltin, Add_QueryBuiltin, BooleanBuiltin, IntegerBuiltin,
+            Add_Query_MultiBuiltin, Add_QueryBuiltin, BooleanBuiltin, IntegerBuiltin, IpBuiltin,
             Keep_Query_MultiBuiltin, LowerBuiltin, Match_ReplaceBuiltin, MatchBuiltin,
             Path_ElementBuiltin, Path_ElementsBuiltin, RealBuiltin, Remove_Query_MultiBuiltin,
             Remove_QueryBuiltin, StringBuiltin, UnsignedBuiltin, UpperBuiltin,
         },
-        interpreter::{error::BuiltinInterpError, interpret::BuiltinFunction, values::Value},
-        types::{BuiltinFunctionType, Type},
+        interpreter::{
+            error::BuiltinInterpError, interpret::BuiltinInterpretableFunction, values::Value,
+        },
+        types::{BuiltinFunctionTypeCheckable, Type},
     },
 };
 
@@ -483,6 +485,36 @@ impl BuiltinFunctionInterpreter for StringBuiltin {
     }
 }
 
+impl BuiltinFunctionInterpreter for IpBuiltin {
+    fn interpw(&self, args: Value) -> BuiltinInterpResult {
+        let args = match args {
+            Value::Tuple(args) => args,
+            _ => return Err(BuiltinInterpError::ArgumentsInvalid.into()),
+        };
+
+        if args.len() != 1 {
+            return Err(BuiltinInterpError::ArgumentMiscount(1, args.len()).into());
+        }
+
+        let arg = &args[0];
+
+        let result = match arg {
+            Value::String(value) => todo!(),
+            r @ Value::IPAddress(_) => r.clone(),
+            Value::Boolean(b) => Value::Real(if *b { 1.0 } else { 0.0 }),
+            t => {
+                return Err(BuiltinInterpError::RuntimeError(format!(
+                    "Semantics of calling ip on an argument with type {} are undefined",
+                    Into::<Type>::into(t)
+                ))
+                .into());
+            }
+        };
+
+        Ok(result)
+    }
+}
+
 macro_rules! add_builtin_function_interpreter_to_scope {
     ($scope:ident, $builtin:ident) => {
         $scope.insert(
@@ -512,6 +544,7 @@ pub fn builtin_builtin_function_interpreters() -> Scope<Value> {
     let unsigned = UnsignedBuiltin {};
     let string = StringBuiltin {};
     let real = RealBuiltin {};
+    let ip = IpBuiltin {};
 
     let mut scopes = Scope::<Value>::default();
 
@@ -532,5 +565,6 @@ pub fn builtin_builtin_function_interpreters() -> Scope<Value> {
     scopes = add_builtin_function_interpreter_to_scope!(scopes, unsigned);
     scopes = add_builtin_function_interpreter_to_scope!(scopes, string);
     scopes = add_builtin_function_interpreter_to_scope!(scopes, real);
+    scopes = add_builtin_function_interpreter_to_scope!(scopes, ip);
     scopes
 }

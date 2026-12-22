@@ -20,8 +20,8 @@ mod builtin_function_types_tests {
     use std::assert_matches;
 
     use crate::mel::{
-        builtins::{IntegerBuiltin, ParamsTypeCheckerError},
-        types::{ArgumentTypeList, BuiltinFunctionType, Type},
+        builtins::IntegerBuiltin,
+        types::{ArgumentTypeList, BuiltinFunctionTypeCheckable, ParamsTypeCheckerError, Type},
     };
 
     #[test]

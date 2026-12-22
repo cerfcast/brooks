@@ -17,12 +17,16 @@
 
 #[cfg(test)]
 mod interpreter_tests {
+    use crate::environment::scope::Scope;
+    use crate::mel::builtins::builtin_function_types;
     use crate::mel::error::AnalysisError;
+    use crate::mel::interpreter::builtins::builtin_builtin_function_interpreters;
+    use crate::mel::optimize::MelOptimizer;
     use crate::mel::types::Type::{Boolean, Integer, Real};
     use crate::{
         environment::scope::Scopes,
         mel::{
-            analysis::{MelAnalysisContext, MelOptimizer, MelTypeChecker},
+            analysis::{MelAnalysisContext, MelTypeChecker},
             ast::AstVisitorDriver,
             compiler::compile,
             interpreter::{
@@ -69,12 +73,13 @@ mod interpreter_tests {
             let driver = AstVisitorDriver {};
             let visitor = MelTypeChecker {};
             let context = MelAnalysisContext::default();
+            let context = context.update_scopes(&builtin_function_types().into());
             let result = driver
                 .visit(&ast, &visitor, context)
                 .expect("Could not analyze");
 
             let driver = AstVisitorDriver {};
-            let visitor = MelOptimizer {};
+            let visitor = MelOptimizer::default();
             let result = driver
                 .visit(&ast, &visitor, result)
                 .expect("Could not analyze");
@@ -84,6 +89,7 @@ mod interpreter_tests {
             let driver = AstVisitorDriver {};
             let visitor = MelInterp {};
             let context = MelInterpContext::default();
+            let context = context.update_scopes(&builtin_builtin_function_interpreters().into());
             let result = driver
                 .visit(&expr, &visitor, context)
                 .expect("Could not interpret");
@@ -103,6 +109,7 @@ mod interpreter_tests {
         let visitor = MelTypeChecker {};
         let mut context = MelAnalysisContext::default();
 
+        context = context.update_scopes(&builtin_function_types().into());
         $(
             context = context.update_scopes(&context.scopes.insert($name, $ty));
         )*
@@ -112,7 +119,7 @@ mod interpreter_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
+        let visitor = MelOptimizer::default();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");
@@ -123,10 +130,12 @@ mod interpreter_tests {
         let visitor = MelInterp {};
         let context = MelInterpContext::default();
 
-        let mut tv_scopes = Scopes::<Value>::default();
+        let context = context.update_scopes(&builtin_builtin_function_interpreters().into());
+        let mut tv_scope = Scope::<Value>::default();
         $(
-            tv_scopes = tv_scopes.insert($name, $v);
+            tv_scope = tv_scope.insert($name, $v);
         )*
+        let tv_scopes: Scopes<Value> = (context.scopes.current() + &tv_scope).into();
         let context = context.update_scopes(&tv_scopes);
 
         driver.visit(&expr, &visitor, context)
@@ -154,24 +163,42 @@ mod interpreter_tests {
         mel_evaluation_test!("(not true) and false", Value::Boolean(false));
         mel_evaluation_test!("not (true and false)", Value::Boolean(true));
         mel_evaluation_test!("not true and false", Value::Boolean(false));
-        mel_evaluation_test!("192.168.1.1 ipmatch 192.168.1.1", Value::Boolean(true));
-        mel_evaluation_test!("192.168.1.1 ipmatch 192.168.1.1/32", Value::Boolean(true));
         mel_evaluation_test!(
-            "192.168.1.1/32 ipmatch 192.168.1.1/32",
-            Value::Boolean(true)
-        );
-        mel_evaluation_test!("192.168.0.1 ipmatch 192.168.5.5/8", Value::Boolean(true));
-        mel_evaluation_test!("192.168.0.1 ipmatch 192.168.5.5/16", Value::Boolean(true));
-        mel_evaluation_test!("192.168.0.1 ipmatch 192.168.5.5/24", Value::Boolean(false));
-        mel_evaluation_test!(
-            "192.168.1.85/16 ipmatch 192.168.0.5/24",
+            "ip(\"192.168.1.1\") ipmatch ip(\"192.168.1.1\")",
             Value::Boolean(true)
         );
         mel_evaluation_test!(
-            "192.168.0.85/24 ipmatch 192.168.0.5/24",
+            "ip(\"192.168.1.1\") ipmatch ip(\"192.168.1.1/32\")",
             Value::Boolean(true)
         );
-        mel_evaluation_test!("192.168.0.85/32 ipmatch 192.168.0.5", Value::Boolean(false));
+        mel_evaluation_test!(
+            "ip(\"192.168.1.1/32\") ipmatch ip(\"192.168.1.1/32\")",
+            Value::Boolean(true)
+        );
+        mel_evaluation_test!(
+            "ip(\"192.168.0.1\") ipmatch ip(\"192.168.5.5/8\")",
+            Value::Boolean(true)
+        );
+        mel_evaluation_test!(
+            "ip(\"192.168.0.1\") ipmatch ip(\"192.168.5.5/16\")",
+            Value::Boolean(true)
+        );
+        mel_evaluation_test!(
+            "ip(\"192.168.0.1\") ipmatch ip(\"192.168.5.5/24\")",
+            Value::Boolean(false)
+        );
+        mel_evaluation_test!(
+            "ip(\"192.168.1.85/16\") ipmatch ip(\"192.168.0.5/24\")",
+            Value::Boolean(true)
+        );
+        mel_evaluation_test!(
+            "ip(\"192.168.0.85/24\") ipmatch ip(\"192.168.0.5/24\")",
+            Value::Boolean(true)
+        );
+        mel_evaluation_test!(
+            "ip(\"192.168.0.85/32\") ipmatch ip(\"192.168.0.5\")",
+            Value::Boolean(false)
+        );
     }
 
     #[test]
@@ -234,7 +261,7 @@ mod interpreter_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
+        let visitor = MelOptimizer::default();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");
@@ -270,7 +297,6 @@ mod interpreter_tests {
             ) if s == "X-"
         );
     }
-
     #[test]
     fn test_interp_member_access2() {
         let code = "req.incoming";
@@ -291,7 +317,7 @@ mod interpreter_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
+        let visitor = MelOptimizer::default();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");
@@ -394,7 +420,7 @@ mod interpreter_tests {
     #[test]
     fn test_interp_ip_address_comparison() {
         let r = mel_evaluate_to_result!(
-            "a ipmatch 192.168.0.1/24",
+            "a ipmatch ip(\"192.168.0.1/24\")",
             "a",
             Type::IPAddress,
             Value::IPAddress((IpAddr::V4(Ipv4Addr::from_octets([192, 168, 0, 5])), None))
@@ -407,7 +433,7 @@ mod interpreter_tests {
     #[test]
     fn test_interp_ip_address_comparison_not() {
         let r = mel_evaluate_to_result!(
-            "a !ipmatch 192.168.0.1/24",
+            "a !ipmatch ip(\"192.168.0.1/24\")",
             "a",
             Type::IPAddress,
             Value::IPAddress((IpAddr::V4(Ipv4Addr::from_octets([192, 168, 0, 5])), None))
@@ -420,7 +446,7 @@ mod interpreter_tests {
     #[test]
     fn test_interp_ip_address_comparison_no_netmask_equal() {
         let r = mel_evaluate_to_result!(
-            "a ipmatch 192.168.0.1",
+            "a ipmatch ip(\"192.168.0.1\")",
             "a",
             Type::IPAddress,
             Value::IPAddress((IpAddr::V4(Ipv4Addr::from_octets([192, 168, 0, 1])), None))
@@ -433,7 +459,7 @@ mod interpreter_tests {
     #[test]
     fn test_interp_ip_address_comparison_no_netmask_not_equal() {
         let r = mel_evaluate_to_result!(
-            "a ipmatch 192.168.0.1",
+            "a ipmatch ip(\"192.168.0.1\")",
             "a",
             Type::IPAddress,
             Value::IPAddress((IpAddr::V4(Ipv4Addr::from_octets([192, 168, 0, 5])), None))
@@ -446,7 +472,7 @@ mod interpreter_tests {
     #[test]
     fn test_interp_ip_address_comparison_no_netmask_equal_not() {
         let r = mel_evaluate_to_result!(
-            "a !ipmatch 192.168.0.1",
+            "a !ipmatch ip(\"192.168.0.1\")",
             "a",
             Type::IPAddress,
             Value::IPAddress((IpAddr::V4(Ipv4Addr::from_octets([192, 168, 0, 1])), None))
@@ -459,7 +485,7 @@ mod interpreter_tests {
     #[test]
     fn test_interp_ip_address_comparison_no_netmask_not_equal_not() {
         let r = mel_evaluate_to_result!(
-            "a !ipmatch 192.168.0.1",
+            "a !ipmatch ip(\"192.168.0.1\")",
             "a",
             Type::IPAddress,
             Value::IPAddress((IpAddr::V4(Ipv4Addr::from_octets([192, 168, 8, 5])), None))
@@ -472,7 +498,7 @@ mod interpreter_tests {
     #[test]
     fn test_interp_ip_address_comparison_both_have_netmasks() {
         let r = mel_evaluate_to_result!(
-            "a ipmatch 192.168.0.1/24",
+            "a ipmatch ip(\"192.168.0.1/24\")",
             "a",
             Type::IPAddress,
             Value::IPAddress((
@@ -488,7 +514,7 @@ mod interpreter_tests {
     #[test]
     fn test_interp_ip_address_comparison_left_operand_has_netmask() {
         let r = mel_evaluate_to_result!(
-            "a ipmatch 192.168.0.0",
+            "a ipmatch ip(\"192.168.0.0\")",
             "a",
             Type::IPAddress,
             Value::IPAddress((
@@ -508,7 +534,7 @@ mod interpreter_logger_tests {
         environment::scope::Scopes,
         logging::{LogLevel::Trace, LogMsgFormatter, LogMsgs},
         mel::{
-            analysis::{MelAnalysisContext, MelOptimizer, MelTypeChecker},
+            analysis::{MelAnalysisContext, MelTypeChecker},
             ast::AstVisitorDriver,
             compiler::compile,
             interpreter::{
@@ -518,6 +544,7 @@ mod interpreter_logger_tests {
                     Value::{self, Struct},
                 },
             },
+            optimize::MelOptimizer,
             types::{self, Type},
         },
     };
@@ -539,7 +566,7 @@ mod interpreter_logger_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
+        let visitor = MelOptimizer::default();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");
@@ -589,7 +616,7 @@ mod interpreter_logger_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
+        let visitor = MelOptimizer::default();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");
@@ -979,7 +1006,7 @@ mod builtin_function_interpreter_tests {
     use crate::{
         environment::scope::Scopes,
         mel::{
-            analysis::{MelAnalysisContext, MelOptimizer, MelTypeChecker},
+            analysis::{MelAnalysisContext, MelTypeChecker},
             ast::AstVisitorDriver,
             builtins::{
                 Add_Query_MultiBuiltin, Add_QueryBuiltin, Keep_Query_MultiBuiltin, LowerBuiltin,
@@ -993,8 +1020,9 @@ mod builtin_function_interpreter_tests {
                 interpret::{MelInterp, MelInterpContext},
                 values::Value::{self, Tuple},
             },
+            optimize::MelOptimizer,
             types::{
-                BuiltinFunctionType,
+                BuiltinFunctionTypeCheckable,
                 Type::{self, Function},
             },
         },
@@ -1020,6 +1048,7 @@ mod builtin_function_interpreter_tests {
                 b.name(),
                 b.return_type_calculator(),
                 b.params_type_checker(),
+                || None,
             ),
         ));
 
@@ -1028,7 +1057,7 @@ mod builtin_function_interpreter_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
+        let visitor = MelOptimizer::default();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");
@@ -1072,6 +1101,7 @@ mod builtin_function_interpreter_tests {
                 b.name(),
                 b.return_type_calculator(),
                 b.params_type_checker(),
+                || None,
             ),
         ));
 
@@ -1080,7 +1110,7 @@ mod builtin_function_interpreter_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
+        let visitor = MelOptimizer::default();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");
@@ -1124,6 +1154,7 @@ mod builtin_function_interpreter_tests {
                 b.name(),
                 b.return_type_calculator(),
                 b.params_type_checker(),
+                || None,
             ),
         ));
 
@@ -1132,7 +1163,7 @@ mod builtin_function_interpreter_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
+        let visitor = MelOptimizer::default();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");
@@ -1181,6 +1212,7 @@ mod builtin_function_interpreter_tests {
                 b.name(),
                 b.return_type_calculator(),
                 b.params_type_checker(),
+                || None,
             ),
         ));
 
@@ -1189,7 +1221,7 @@ mod builtin_function_interpreter_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
+        let visitor = MelOptimizer::default();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");
@@ -1238,6 +1270,7 @@ mod builtin_function_interpreter_tests {
                 b.name(),
                 b.return_type_calculator(),
                 b.params_type_checker(),
+                || None,
             ),
         ));
 
@@ -1246,7 +1279,7 @@ mod builtin_function_interpreter_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
+        let visitor = MelOptimizer::default();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");
@@ -1291,6 +1324,7 @@ mod builtin_function_interpreter_tests {
                 b.name(),
                 b.return_type_calculator(),
                 b.params_type_checker(),
+                || None,
             ),
         ));
 
@@ -1299,7 +1333,7 @@ mod builtin_function_interpreter_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
+        let visitor = MelOptimizer::default();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");
@@ -1344,6 +1378,7 @@ mod builtin_function_interpreter_tests {
                 b.name(),
                 b.return_type_calculator(),
                 b.params_type_checker(),
+                || None,
             ),
         ));
 
@@ -1352,7 +1387,7 @@ mod builtin_function_interpreter_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
+        let visitor = MelOptimizer::default();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");
@@ -1397,6 +1432,7 @@ mod builtin_function_interpreter_tests {
                 b.name(),
                 b.return_type_calculator(),
                 b.params_type_checker(),
+                || None,
             ),
         ));
 
@@ -1405,7 +1441,7 @@ mod builtin_function_interpreter_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
+        let visitor = MelOptimizer::default();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");
@@ -1454,6 +1490,7 @@ mod builtin_function_interpreter_tests {
                 b.name(),
                 b.return_type_calculator(),
                 b.params_type_checker(),
+                || None,
             ),
         ));
 
@@ -1462,7 +1499,7 @@ mod builtin_function_interpreter_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
+        let visitor = MelOptimizer::default();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");
@@ -1507,6 +1544,7 @@ mod builtin_function_interpreter_tests {
                 b.name(),
                 b.return_type_calculator(),
                 b.params_type_checker(),
+                || None,
             ),
         ));
 
@@ -1515,7 +1553,7 @@ mod builtin_function_interpreter_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
+        let visitor = MelOptimizer::default();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");
@@ -1561,6 +1599,7 @@ mod builtin_function_interpreter_tests {
                 b.name(),
                 b.return_type_calculator(),
                 b.params_type_checker(),
+                || None,
             ),
         ));
 
@@ -1569,7 +1608,7 @@ mod builtin_function_interpreter_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
+        let visitor = MelOptimizer::default();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");
@@ -1618,6 +1657,7 @@ mod builtin_function_interpreter_tests {
                 b.name(),
                 b.return_type_calculator(),
                 b.params_type_checker(),
+                || None,
             ),
         ));
 
@@ -1626,7 +1666,7 @@ mod builtin_function_interpreter_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
+        let visitor = MelOptimizer::default();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");
@@ -1672,6 +1712,7 @@ mod builtin_function_interpreter_tests {
                 b.name(),
                 b.return_type_calculator(),
                 b.params_type_checker(),
+                || None,
             ),
         ));
 
@@ -1680,7 +1721,7 @@ mod builtin_function_interpreter_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
+        let visitor = MelOptimizer::default();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");
@@ -1726,6 +1767,7 @@ mod builtin_function_interpreter_tests {
                 b.name(),
                 b.return_type_calculator(),
                 b.params_type_checker(),
+                || None,
             ),
         ));
 
@@ -1734,7 +1776,7 @@ mod builtin_function_interpreter_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
+        let visitor = MelOptimizer::default();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");
@@ -1783,6 +1825,7 @@ mod builtin_function_interpreter_tests {
                 b.name(),
                 b.return_type_calculator(),
                 b.params_type_checker(),
+                || None,
             ),
         ));
 
@@ -1791,7 +1834,7 @@ mod builtin_function_interpreter_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
+        let visitor = MelOptimizer::default();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");
@@ -1837,6 +1880,7 @@ mod builtin_function_interpreter_tests {
                 b.name(),
                 b.return_type_calculator(),
                 b.params_type_checker(),
+                || None,
             ),
         ));
 
@@ -1845,7 +1889,7 @@ mod builtin_function_interpreter_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
+        let visitor = MelOptimizer::default();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");
@@ -1891,6 +1935,7 @@ mod builtin_function_interpreter_tests {
                 b.name(),
                 b.return_type_calculator(),
                 b.params_type_checker(),
+                || None,
             ),
         ));
 
@@ -1899,7 +1944,7 @@ mod builtin_function_interpreter_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
+        let visitor = MelOptimizer::default();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");
@@ -1945,6 +1990,7 @@ mod builtin_function_interpreter_tests {
                 b.name(),
                 b.return_type_calculator(),
                 b.params_type_checker(),
+                || None,
             ),
         ));
 
@@ -1953,7 +1999,7 @@ mod builtin_function_interpreter_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
+        let visitor = MelOptimizer::default();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");
@@ -2000,6 +2046,7 @@ mod builtin_function_interpreter_tests {
                 b.name(),
                 b.return_type_calculator(),
                 b.params_type_checker(),
+                || None,
             ),
         ));
 
@@ -2008,7 +2055,7 @@ mod builtin_function_interpreter_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
+        let visitor = MelOptimizer::default();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");
@@ -2055,6 +2102,7 @@ mod builtin_function_interpreter_tests {
                 b.name(),
                 b.return_type_calculator(),
                 b.params_type_checker(),
+                || None,
             ),
         ));
 
@@ -2063,7 +2111,7 @@ mod builtin_function_interpreter_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
+        let visitor = MelOptimizer::default();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");
@@ -2109,6 +2157,7 @@ mod builtin_function_interpreter_tests {
                 b.name(),
                 b.return_type_calculator(),
                 b.params_type_checker(),
+                || None,
             ),
         ));
 
@@ -2117,7 +2166,7 @@ mod builtin_function_interpreter_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
+        let visitor = MelOptimizer::default();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");
@@ -2163,6 +2212,7 @@ mod builtin_function_interpreter_tests {
                 b.name(),
                 b.return_type_calculator(),
                 b.params_type_checker(),
+                || None,
             ),
         ));
 
@@ -2171,7 +2221,7 @@ mod builtin_function_interpreter_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
+        let visitor = MelOptimizer::default();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");
@@ -2217,6 +2267,7 @@ mod builtin_function_interpreter_tests {
                 b.name(),
                 b.return_type_calculator(),
                 b.params_type_checker(),
+                || None,
             ),
         ));
 
@@ -2225,7 +2276,7 @@ mod builtin_function_interpreter_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
+        let visitor = MelOptimizer::default();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");
@@ -2272,6 +2323,7 @@ mod builtin_function_interpreter_tests {
                 b.name(),
                 b.return_type_calculator(),
                 b.params_type_checker(),
+                || None,
             ),
         ));
 
@@ -2280,7 +2332,7 @@ mod builtin_function_interpreter_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
+        let visitor = MelOptimizer::default();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");
@@ -2326,6 +2378,7 @@ mod builtin_function_interpreter_tests {
                 b.name(),
                 b.return_type_calculator(),
                 b.params_type_checker(),
+                || None,
             ),
         ));
 
@@ -2334,7 +2387,7 @@ mod builtin_function_interpreter_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
+        let visitor = MelOptimizer::default();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");
@@ -2380,6 +2433,7 @@ mod builtin_function_interpreter_tests {
                 b.name(),
                 b.return_type_calculator(),
                 b.params_type_checker(),
+                || None,
             ),
         ));
 
@@ -2388,7 +2442,7 @@ mod builtin_function_interpreter_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
+        let visitor = MelOptimizer::default();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");
@@ -2434,6 +2488,7 @@ mod builtin_function_interpreter_tests {
                 b.name(),
                 b.return_type_calculator(),
                 b.params_type_checker(),
+                || None,
             ),
         ));
 
@@ -2442,7 +2497,7 @@ mod builtin_function_interpreter_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
+        let visitor = MelOptimizer::default();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");
@@ -2488,6 +2543,7 @@ mod builtin_function_interpreter_tests {
                 b.name(),
                 b.return_type_calculator(),
                 b.params_type_checker(),
+                || None,
             ),
         ));
 
@@ -2496,7 +2552,7 @@ mod builtin_function_interpreter_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
+        let visitor = MelOptimizer::default();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");
@@ -2542,6 +2598,7 @@ mod builtin_function_interpreter_tests {
                 b.name(),
                 b.return_type_calculator(),
                 b.params_type_checker(),
+                || None,
             ),
         ));
 
@@ -2550,7 +2607,7 @@ mod builtin_function_interpreter_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
+        let visitor = MelOptimizer::default();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");
@@ -2596,6 +2653,7 @@ mod builtin_function_interpreter_tests {
                 b.name(),
                 b.return_type_calculator(),
                 b.params_type_checker(),
+                || None,
             ),
         ));
 
@@ -2604,7 +2662,7 @@ mod builtin_function_interpreter_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
+        let visitor = MelOptimizer::default();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");
@@ -2650,6 +2708,7 @@ mod builtin_function_interpreter_tests {
                 b.name(),
                 b.return_type_calculator(),
                 b.params_type_checker(),
+                || None,
             ),
         ));
 
@@ -2658,7 +2717,7 @@ mod builtin_function_interpreter_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
+        let visitor = MelOptimizer::default();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");

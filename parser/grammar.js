@@ -104,7 +104,7 @@ export default grammar({
 
     _literal_expr: $ => $.literal,
 
-    literal: $ => choice($.string_literal, $.number_literal, $.real_literal, $.boolean_literal, $.regex_literal, $.ip_literal),
+    literal: $ => choice($.string_literal, $.number_literal, $.real_literal, $.boolean_literal, $.regex_literal),
     identifier: _ => /[_a-zA-Z][_a-zA-Z0-9]*/,
 
     number_literal: _ => /(\-)?[0-9]+/,
@@ -112,12 +112,6 @@ export default grammar({
     string_literal: _ => /"[^"]*"/,
     boolean_literal: _ => choice("true", "false"),
     regex_literal: _ => /\/[\-0-9()*\.+a-z$\^#\\:|\[\]\?A-Z]*\/i?/,
-
-    ip_literal: $ => choice($.ipv4_literal, $.ipv6_literal),
-
-    // TODO: Support netmask notation.
-    ipv4_literal: _ => /([0-9]+.){3}[0-9]+(\/[0-9]+)*/,
-    ipv6_literal: _ => /([A-Fa-f0-9]{4}:){7}[A-Fa-f0-9]{4}/,
 
     // Operators
     plus: _ => '+',

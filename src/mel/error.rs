@@ -72,6 +72,7 @@ impl Display for AnalysisPreconditions {
 pub enum AnalysisError {
     CompilerError(CompilerLocatableError),
     Mismatch(Type, Type),
+    Static(CompilerLocatableError),
     RegexSame,
     InvalidType(Vec<Type>, Type),
     Miscount(usize, usize),
@@ -87,6 +88,7 @@ pub enum AnalysisError {
 impl Display for AnalysisError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::Static(e) => write!(f, "Syntax error: {:?}", e),
             Self::CompilerError(e) => write!(f, "Compiler error: {:?}", e),
             Self::Mismatch(expected, found) => {
                 write!(f, "Expected {:?}, found {:?}", expected, found)

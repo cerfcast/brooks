@@ -31,15 +31,13 @@ use serde::{Deserialize, Serialize};
 use crate::{
     environment::scope::Scope,
     mel::{
-        interpreter::{error::InterpError, interpret::BuiltinFunction},
+        interpreter::{error::InterpError, interpret::BuiltinInterpretableFunction},
+        optimize::CompiledConstant,
         types::{mel_empty_var_type, mel_header_type_from_req, mel_req_type, mel_uri_type},
     },
 };
 
-use crate::mel::{
-    analysis::CompiledConstant,
-    types::{Struct, Type},
-};
+use crate::mel::types::{Struct, Type};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StructValue {
@@ -104,9 +102,9 @@ pub enum Value {
     Boolean(bool),
     #[serde(skip)]
     Regex(Regex),
-    IPAddress((IpAddr, Option<usize>)),
+    IPAddress((IpAddr, Option<u16>)),
     #[serde(skip)]
-    Function(Arc<dyn BuiltinFunction>),
+    Function(Arc<dyn BuiltinInterpretableFunction>),
     Struct(StructValue),
     #[serde(skip)]
     Tuple(Vec<Value>),
@@ -129,6 +127,7 @@ impl From<&Value> for Type {
                 builtin_function.name(),
                 builtin_function.return_type_calculator(),
                 builtin_function.params_type_checker(),
+                builtin_function.params_static_analyzer(),
             ),
             Value::Struct(struct_value) => Type::Struct(struct_value.tpe.clone()),
             Value::Tuple(_) => todo!(),

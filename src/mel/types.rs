@@ -27,10 +27,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     environment::scope::Scope,
-    mel::{
-        MEL_USER_SET_VARIABLE_STRUCT_NAME,
-        builtins::{ParamsTypeCheckerGenerator, ReturnTypeCalculator},
-    },
+    mel::{MEL_USER_SET_VARIABLE_STRUCT_NAME, analysis::ParamsStaticAnalyzerGenerator},
 };
 
 //BEGIN: Types
@@ -112,7 +109,12 @@ pub enum Type {
     #[serde(skip)]
     Tuple(Tuple),
     #[serde(skip)]
-    Function(String, ReturnTypeCalculator, ParamsTypeCheckerGenerator),
+    Function(
+        String,
+        ReturnTypeCalculator,
+        ParamsTypeCheckerGenerator,
+        ParamsStaticAnalyzerGenerator,
+    ),
     Struct(Struct),
     #[default]
     Nil,
@@ -122,7 +124,9 @@ impl PartialEq for Type {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Tuple(left), Self::Tuple(right)) => left == right,
-            (Self::Function(name, _, _), Self::Function(other_name, _, _)) => name == other_name,
+            (Self::Function(name, _, _, _), Self::Function(other_name, _, _, _)) => {
+                name == other_name
+            }
             (Self::Struct(left), Self::Struct(right)) => left == right,
             _ => core::mem::discriminant(self) == core::mem::discriminant(other),
         }
@@ -160,7 +164,7 @@ impl Display for Type {
                     .collect::<Vec<_>>()
                     .join(","),
             ),
-            Type::Function(name, rtg, ptcg) => {
+            Type::Function(name, rtg, ptcg, _) => {
                 let rt = rtg();
                 let ptc = ptcg();
                 write!(f, "Name: {name} Return Type: {rt}, Parameter Types: {ptc}")
@@ -177,11 +181,93 @@ impl Struct {
     }
 }
 
-/// What is required to calculate the type of a MEL function.
-pub trait BuiltinFunctionType: Debug {
+/// What is required to calculate type information of a MEL builtin function.
+pub trait BuiltinFunctionTypeCheckable: Debug {
     fn name(&self) -> String;
     fn params_type_checker(&self) -> ParamsTypeCheckerGenerator;
     fn return_type_calculator(&self) -> ReturnTypeCalculator;
+}
+
+/// A function that, when called, will return the type of the return type of a MEL function.
+pub type ReturnTypeCalculator = fn() -> Type;
+
+//BEGIN: ParamsTypeChecker trait
+
+#[derive(Debug)]
+pub enum ParamsTypeCheckerError {
+    Miscount(usize, usize),
+    Mismatch(Type, Type),
+}
+
+/// What is required to type check the arguments of a call of a MEL builtin function.
+#[allow(clippy::result_large_err)]
+pub trait ParamsTypeChecker: Display {
+    fn check(&self, args: ArgumentTypeList) -> Result<(), ParamsTypeCheckerError>;
+}
+
+/// A function that, when called, will return an object that can type check arguments of a call to a MEL builtin function.
+pub type ParamsTypeCheckerGenerator = fn() -> Box<dyn ParamsTypeChecker>;
+
+//BEGIN: Simple MEL function parameter type checker.
+
+pub struct SimpleParamTypeChecker {
+    pub p: Tuple,
+}
+
+impl ParamsTypeChecker for SimpleParamTypeChecker {
+    fn check(&self, a: ArgumentTypeList) -> Result<(), ParamsTypeCheckerError> {
+        if self.p.params.len() != a.args.len() {
+            return Err(ParamsTypeCheckerError::Miscount(
+                self.p.params.len(),
+                a.args.len(),
+            ));
+        }
+
+        for (p, a) in self.p.params.iter().zip(&a.args) {
+            if *p != *a {
+                return Err(ParamsTypeCheckerError::Mismatch(p.clone(), a.clone()));
+            }
+        }
+
+        Ok(())
+    }
+}
+
+impl Display for SimpleParamTypeChecker {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{}",
+            self.p
+                .params
+                .iter()
+                .map(|a| a.to_string())
+                .collect::<Vec<_>>()
+                .join(",")
+        )
+    }
+}
+
+//BEGIN: Simple MEL function parameter type checker for polymorphic functions.
+
+pub struct TypelessParamTypeChecker {
+    pub count: usize,
+}
+
+impl ParamsTypeChecker for TypelessParamTypeChecker {
+    fn check(&self, a: ArgumentTypeList) -> Result<(), ParamsTypeCheckerError> {
+        if self.count != a.args.len() {
+            return Err(ParamsTypeCheckerError::Miscount(self.count, a.args.len()));
+        }
+
+        Ok(())
+    }
+}
+
+impl Display for TypelessParamTypeChecker {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", ["Any"].repeat(self.count).join(","))
+    }
 }
 
 //BEGIN: Convenience functions for populating [`Scope<Types>`] for [`mel::analysis::analyze`].

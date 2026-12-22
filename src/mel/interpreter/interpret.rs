@@ -24,6 +24,7 @@ use crate::{
     common::TextLocation,
     environment::scope::Scopes,
     mel::{
+        analysis::BuiltinFunctionStaticAnalysis,
         ast::{ComparisonOperator::NIP, RealLiteral},
         interpreter::{
             error::{
@@ -37,7 +38,7 @@ use crate::{
 };
 use crate::{
     logging::{LogLevel, LogMsg, LogMsgs},
-    mel::{interpreter::builtins::BuiltinFunctionInterpreter, types::BuiltinFunctionType},
+    mel::{interpreter::builtins::BuiltinFunctionInterpreter, types::BuiltinFunctionTypeCheckable},
 };
 
 use crate::mel::{
@@ -52,7 +53,10 @@ use crate::mel::{
     types::Type,
 };
 
-pub trait BuiltinFunction: BuiltinFunctionType + BuiltinFunctionInterpreter {}
+pub trait BuiltinInterpretableFunction:
+    BuiltinFunctionTypeCheckable + BuiltinFunctionStaticAnalysis + BuiltinFunctionInterpreter
+{
+}
 
 pub type MelInterpResult = Result<MelInterpContext, Box<InterpLocatableError>>;
 

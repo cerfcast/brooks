@@ -29,11 +29,11 @@ use serde::{
 };
 
 #[derive(Debug, Clone, Default)]
-pub struct Scope<I: Clone + Default> {
+pub struct Scope<I: Clone> {
     pub items: HashMap<String, I>,
 }
 
-impl<I: Clone + Default> Scope<I> {
+impl<I: Clone> Scope<I> {
     pub fn lookup(&self, id: &str) -> Option<I> {
         self.items.get(id).cloned()
     }
@@ -44,7 +44,7 @@ impl<I: Clone + Default> Scope<I> {
     }
 }
 
-impl<I: Clone + Default> Add for &Scope<I> {
+impl<I: Clone> Add for &Scope<I> {
     type Output = Scope<I>;
 
     fn add(self, rhs: Self) -> Self::Output {
@@ -62,11 +62,11 @@ impl<I: Clone + Default> Add for &Scope<I> {
 }
 
 #[derive(Debug, Clone)]
-pub struct Scopes<I: Clone + Default> {
+pub struct Scopes<I: Clone> {
     pub scopes: Vec<Scope<I>>,
 }
 
-impl<I: Clone + Default> From<Scope<I>> for Scopes<I> {
+impl<I: Clone> From<Scope<I>> for Scopes<I> {
     fn from(value: Scope<I>) -> Self {
         Scopes {
             scopes: vec![value],
@@ -74,7 +74,7 @@ impl<I: Clone + Default> From<Scope<I>> for Scopes<I> {
     }
 }
 
-impl<I: Clone + Default> Scopes<I> {
+impl<I: Clone> Scopes<I> {
     pub fn lookup(&self, id: &str) -> Option<I> {
         for scope in self.scopes.iter().rev() {
             if let Some(id) = scope.lookup(id) {
@@ -101,7 +101,9 @@ impl<I: Clone + Default> Scopes<I> {
 
     pub fn enter(&self) -> Scopes<I> {
         let mut next = self.scopes.clone();
-        next.push(Scope::default());
+        next.push(Scope {
+            items: HashMap::new(),
+        });
         Self { scopes: next }
     }
 
@@ -118,9 +120,7 @@ impl<I: Clone + Default> Scopes<I> {
 
 impl<I: Clone + Default> Default for Scopes<I> {
     fn default() -> Self {
-        Self {
-            scopes: vec![Scope::default()],
-        }
+        Self { scopes: vec![] }.enter()
     }
 }
 

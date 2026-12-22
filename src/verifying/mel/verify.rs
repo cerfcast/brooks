@@ -184,7 +184,7 @@ mod test {
             mel::spec::TypedSetVariable,
             tests::test_helpers::{generic_metadata, set_variable},
         },
-        mel::types::{builtin_function_types, minimal_core_variable_types},
+        mel::{builtins::builtin_function_types, types::minimal_core_variable_types},
         verifying::{
             mel::verify::SetVariableMetadataAnalyzer,
             verify::{CdniVerificationKey, MetadataAnalysisContext, Verifier},

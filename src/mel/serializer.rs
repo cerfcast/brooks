@@ -25,7 +25,7 @@ use crate::mel::ast::{
     NegationOperator, PrefixOperator, StringConcatOperator, TernaryOperator,
 };
 use crate::mel::{
-    analysis::{self, Analyzed},
+    analysis::Analyzed,
     ast::{
         self, Argument, ArgumentList, AstVisitor, AstVisitorDriver, AstVisitorResult, BinaryExpr,
         FunctionCall, Identifier,
@@ -166,26 +166,6 @@ impl Display for ast::RegexLiteral {
 impl Display for ast::IPAddressLiteral {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.literal)
-    }
-}
-
-impl Display for analysis::CompiledConstant {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            analysis::CompiledConstant::Integer(i) => write!(f, "{i}"),
-            analysis::CompiledConstant::Real(r) => write!(f, "{r}"),
-            analysis::CompiledConstant::String(s) => write!(f, "{s}"),
-            analysis::CompiledConstant::Boolean(b) => write!(f, "{b}"),
-            analysis::CompiledConstant::IPAddress((ip_addr, maybe_nm)) => write!(
-                f,
-                "{ip_addr}{}",
-                if let Some(nm) = maybe_nm {
-                    format!("/{nm}")
-                } else {
-                    "".to_string()
-                }
-            ),
-        }
     }
 }
 
@@ -1087,17 +1067,17 @@ impl AstVisitor<AstTextSerializerContext, Analyzed, AstTextSerializerError> for 
 
 #[cfg(test)]
 mod analyzed_serializer_tests {
-    use crate::mel::{
-        analysis::{MelAnalysisContext, MelOptimizer, MelTypeChecker},
-        compiler::compile,
-        serializer::{AstTextSerializer, AstTextSerializerContext, AstVisitorDriver},
+    use crate::mel::types::{
+        self, Struct,
+        Type::{self, Function},
     };
     use crate::mel::{
-        builtins::SimpleParamTypeChecker,
-        types::{
-            self, Struct,
-            Type::{self, Function},
-        },
+        analysis::{MelAnalysisContext, MelTypeChecker},
+        builtins::builtin_function_types,
+        compiler::compile,
+        optimize::MelOptimizer,
+        serializer::{AstTextSerializer, AstTextSerializerContext, AstVisitorDriver},
+        types::SimpleParamTypeChecker,
     };
 
     #[test]
@@ -1123,7 +1103,7 @@ mod analyzed_serializer_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
+        let visitor = MelOptimizer::default();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");
@@ -1165,7 +1145,7 @@ mod analyzed_serializer_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
+        let visitor = MelOptimizer::default();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");
@@ -1211,7 +1191,7 @@ mod analyzed_serializer_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
+        let visitor = MelOptimizer::default();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");
@@ -1261,6 +1241,7 @@ mod analyzed_serializer_tests {
                         },
                     })
                 },
+                || None,
             ),
         ));
 
@@ -1269,7 +1250,7 @@ mod analyzed_serializer_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
+        let visitor = MelOptimizer::default();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");
@@ -1316,7 +1297,7 @@ mod analyzed_serializer_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
+        let visitor = MelOptimizer::default();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");
@@ -1366,7 +1347,7 @@ mod analyzed_serializer_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
+        let visitor = MelOptimizer::default();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");
@@ -1434,7 +1415,7 @@ mod analyzed_serializer_tests {
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer {};
+        let visitor = MelOptimizer::default();
         let result = driver
             .visit(&ast, &visitor, result)
             .expect("Could not analyze");
@@ -1601,6 +1582,7 @@ mod analyzed_serializer_tests {
                         },
                     })
                 },
+                || None,
             ),
         );
         context = context.update_scopes(&context.scopes.insert("req", Type::Struct(reqs)));
@@ -1610,6 +1592,47 @@ mod analyzed_serializer_tests {
             .expect("Could not analyze");
 
         let result = result.expr.expect("Could not get the analyzed expression");
+
+        let driver = AstVisitorDriver {};
+        let visitor = AstTextSerializer {};
+        let context = AstTextSerializerContext {
+            serialized: "".to_string(),
+            indent: 0,
+        };
+        let result = driver
+            .visit(&result, &visitor, context)
+            .expect("Could not serialize");
+        pretty_assertions::assert_eq!(result.serialized, expected);
+    }
+
+    #[test]
+    fn serialize_analyzed_optimized_function_call_expr() {
+        let code = "ip(\"192.168.0.1\")";
+        let expected = "Literal: 192.168.0.1
+\tType: IPAddress
+\tConstant value: 192.168.0.1";
+
+        let compile_result = compile(code);
+        let ast = compile_result.expect("Compilation error");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelTypeChecker {};
+        let mut context = MelAnalysisContext::default();
+        context = context.update_scopes(&builtin_function_types().into());
+
+        let result = driver
+            .visit(&ast, &visitor, context)
+            .expect("Could not analyze");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelOptimizer::new_with_builtin_optimizers();
+        let result = driver
+            .visit(&ast, &visitor, result)
+            .expect("Could not analyze");
+
+        let result = result
+            .expr
+            .expect("Could not get the analyzed and optimized expression");
 
         let driver = AstVisitorDriver {};
         let visitor = AstTextSerializer {};

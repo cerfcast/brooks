@@ -225,54 +225,6 @@ mod tests {
     }
 
     #[test]
-    fn parse_ip_literal() {
-        let code = "192.168.0.1";
-        let compile_result = compile(code);
-        assert!(compile_result.is_ok());
-    }
-
-    #[test]
-    fn parse_ip_literal_nm_too_big() {
-        let code = "192.168.0.1/400";
-        let compile_result = compile(code).expect_err("Could compile code with syntax error");
-        assert_matches!(
-            compile_result,
-            CompilerLocatableError {
-                error: CompilerError::BadLiteral(r),
-                location: _
-            } if r == "Netmask cannot be greater than 32 (400)"
-        )
-    }
-
-    #[test]
-    fn parse_ip_literal_nm_valid() {
-        let code = "192.168.0.1/32";
-        let compile_result = compile(code);
-        assert!(compile_result.is_ok());
-    }
-
-    #[test]
-    fn parse_ip_literal_nm_valid2() {
-        let code = "192.168.0.1/3";
-        let compile_result = compile(code);
-        assert!(compile_result.is_ok());
-    }
-
-    #[test]
-    fn parse_ipv6_literal() {
-        let code = "2001:0db8:85a3:0000:0000:8a2e:0370:7334";
-        let compile_result = compile(code);
-        assert!(compile_result.is_ok());
-    }
-
-    #[test]
-    fn parse_ipmatch_binary_expr_ipv6_literal() {
-        let code = "a ipmatch 2001:0db8:85a3:0000:0000:8a2e:0370:7334";
-        let compile_result = compile(code);
-        assert!(compile_result.is_ok());
-    }
-
-    #[test]
     fn parse_simple_error_unexpected() {
         let code = "/testing/j";
         let compile_result = compile(code).expect_err("Could compile code with syntax error");

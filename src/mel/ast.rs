@@ -246,7 +246,7 @@ pub struct RegexLiteral {
 #[grammar_name(ip_literal)]
 pub struct IPAddressLiteral {
     pub literal: IpAddr,
-    pub nm: Option<usize>,
+    pub nm: Option<u16>,
 }
 
 pub type AstVisitorResult<T, E> = Result<T, E>;
