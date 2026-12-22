@@ -23,9 +23,7 @@ use std::{
     str::FromStr,
 };
 
-use regex::Regex;
-
-use crate::mel::ast::ComparisonOperator::Re;
+use regex_lite::Regex;
 
 pub fn strip_quotes(str: &str) -> String {
     let result = str.strip_prefix("\"").unwrap_or(str);
@@ -134,6 +132,6 @@ pub fn parse_ip_and_netmask(
     Ok((ip, nm))
 }
 
-pub fn parse_regex(raw_regex: &str) -> Result<Regex, regex::Error> {
+pub fn parse_regex(raw_regex: &str) -> Result<Regex, regex_lite::Error> {
     Regex::new(raw_regex)
 }

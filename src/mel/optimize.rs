@@ -54,7 +54,7 @@ pub enum CompiledConstant {
     Real(f64),
     String(String),
     Boolean(bool),
-    Regex(regex::Regex),
+    Regex(regex_lite::Regex),
     IPAddress((IpAddr, Option<u16>)),
 }
 

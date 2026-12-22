@@ -357,6 +357,9 @@ impl AstVisitor<MelAnalysisContext, (), AnalysisLocatableError> for MelTypeCheck
                 BuiltinFunctionCallArgsTypeCheckerError::Mismatch(expected, actual) => {
                     AnalysisError::Mismatch(expected, actual)
                 }
+                BuiltinFunctionCallArgsTypeCheckerError::NoMatch(expected, actual) => {
+                    AnalysisError::NoMatch(expected, actual)
+                }
             };
             AnalysisLocatableError {
                 error: error.into(),
@@ -2204,9 +2207,38 @@ mod type_check_tests {
                 extent: 7
             }
         );
-        assert_matches!(
-            *result.error,
-            AnalysisError::Static(BuiltinFunctionCallArgsStaticAnalyzerError::Syntax(i)) if (*i).contains("unclosed character class")
+        assert_eq!(
+            &*result.error.to_string(),
+            "Syntax error: Invalid regular expression literal: non-empty character class has no closing bracket"
+        )
+    }
+
+    #[test]
+    fn test_type_check_regex_builtin_bad_argument_type() {
+        let expr = "regex(8)";
+
+        let compile_result = compile(expr);
+        let ast = compile_result.expect("Compilation error");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelTypeChecker {};
+        let context = MelAnalysisContext::default();
+        let context = context.update_scopes(&builtin_function_types().into());
+
+        let result = driver
+            .visit(&ast, &visitor, context)
+            .expect_err("Could analyze expression with type error");
+
+        assert_eq!(
+            result.location,
+            TextLocation {
+                start: 5,
+                extent: 3
+            }
+        );
+        assert_eq!(
+            &*result.error.to_string(),
+            "Polymorphic type mismatch: expected (Regex) or (String), got: (Integer)"
         )
     }
 

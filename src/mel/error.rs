@@ -75,6 +75,7 @@ impl Display for AnalysisPreconditions {
 pub enum AnalysisError {
     CompilerError(CompilerLocatableError),
     Mismatch(Type, Type),
+    NoMatch(String, String),
     Static(BuiltinFunctionCallArgsStaticAnalyzerError),
     RegexSame,
     InvalidType(Vec<Type>, Type),
@@ -93,6 +94,12 @@ impl Display for AnalysisError {
         match self {
             Self::Static(e) => write!(f, "{e}"),
             Self::CompilerError(e) => write!(f, "Compiler error: {:?}", e),
+            Self::NoMatch(expected, got) => {
+                write!(
+                    f,
+                    "Polymorphic type mismatch: expected {expected}, got: {got}"
+                )
+            }
             Self::Mismatch(expected, found) => {
                 write!(f, "Expected {:?}, found {:?}", expected, found)
             }

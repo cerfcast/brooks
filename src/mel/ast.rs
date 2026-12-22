@@ -18,7 +18,7 @@
 use crate::common::TextLocation;
 use crate::mel::grammar::GrammarNode;
 use brooks_macros::{grammar_location, grammar_name};
-use regex::Regex;
+use regex_lite::Regex;
 use std::{fmt::Debug, net::IpAddr, sync::Arc};
 
 #[grammar_name(mel)]

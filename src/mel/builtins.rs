@@ -33,9 +33,10 @@ use crate::{
         },
         interpreter::interpret::BuiltinInterpretableFunction,
         types::{
-            BuiltinFunctionCallArgsTypeCheckerGenerator, BuiltinFunctionCallSimpleArgsTypeChecker,
-            BuiltinFunctionCallTypelessArgsTypeChecker, BuiltinFunctionTypeCheckable,
-            ReturnTypeCalculator, Tuple, Type,
+            BuiltinFunctionCallArgsTypeCheckerGenerator,
+            BuiltinFunctionCallPolymorphicArgsTypeChecker,
+            BuiltinFunctionCallSimpleArgsTypeChecker, BuiltinFunctionCallTypelessArgsTypeChecker,
+            BuiltinFunctionTypeCheckable, ReturnTypeCalculator, Tuple, Type,
         },
     },
     utils::{parse_ip_and_netmask, parse_regex},
@@ -269,7 +270,16 @@ impl BuiltinFunctionTypeCheckable for RegexBuiltin {
     }
 
     fn args_type_checker(&self) -> BuiltinFunctionCallArgsTypeCheckerGenerator {
-        || Box::new(BuiltinFunctionCallTypelessArgsTypeChecker { count: 1 })
+        || {
+            Box::new(BuiltinFunctionCallPolymorphicArgsTypeChecker::new(&[
+                Tuple {
+                    params: vec![Type::Regex],
+                },
+                Tuple {
+                    params: vec![Type::String],
+                },
+            ]))
+        }
     }
 
     fn return_type_calculator(&self) -> ReturnTypeCalculator {
@@ -289,7 +299,9 @@ impl BuiltinFunctionCallArgsStaticAnalyzer for BuiltinFunctionRegexStaticAnalyze
         if let Expr::Literal(ast::Literal::String(raw_regex_str), text_location, _) = &args[0].expr
         {
             let parsed_regex = parse_regex(&raw_regex_str.literal).map_err(|e| {
-                BuiltinFunctionCallArgsStaticAnalyzerError::Syntax(e.to_string().into())
+                BuiltinFunctionCallArgsStaticAnalyzerError::Syntax(
+                    format!("Invalid regular expression literal: {e}").into(),
+                )
             })?;
 
             args[0] = Argument {

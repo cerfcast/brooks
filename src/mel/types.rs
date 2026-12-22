@@ -22,7 +22,7 @@ use std::{
     fmt::{Debug, Display},
 };
 
-use regex::Regex;
+use regex_lite::Regex;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -485,7 +485,7 @@ impl<A> From<&http::Request<A>> for Scope<Type> {
 
 #[cfg(test)]
 mod test_struct {
-    use regex::Regex;
+    use regex_lite::Regex;
 
     use crate::mel::types::{Struct, Type};
 

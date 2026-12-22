@@ -112,7 +112,7 @@ impl Path_ElementsBuiltin {
 #[builtin_function_interpreter(Type::String, Type::String, Type::String)]
 impl MatchBuiltin {
     fn interp(&self, input: &str, mtch: &str) -> BuiltinInterpResult {
-        let re = regex::RegexBuilder::new(mtch).build().map_err(|_| {
+        let re = regex_lite::RegexBuilder::new(mtch).build().map_err(|_| {
             // TODO: Figure out how to use regex error messages nicely.
             BuiltinInterpError::RuntimeError(format!("{mtch} is not a valid regular expression"))
         })?;
@@ -128,7 +128,7 @@ impl MatchBuiltin {
 #[builtin_function_interpreter(Type::String, Type::String, Type::String, Type::String)]
 impl Match_ReplaceBuiltin {
     fn interp(&self, input: &str, mtch: &str, replace: &str) -> BuiltinInterpResult {
-        let re = regex::RegexBuilder::new(mtch).build().map_err(|_| {
+        let re = regex_lite::RegexBuilder::new(mtch).build().map_err(|_| {
             // TODO: Figure out how to use regex error messages nicely.
             BuiltinInterpError::RuntimeError(format!("{mtch} is not a valid regular expression"))
         })?;
