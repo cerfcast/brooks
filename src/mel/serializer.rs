@@ -1087,14 +1087,17 @@ impl AstVisitor<AstTextSerializerContext, Analyzed, AstTextSerializerError> for 
 
 #[cfg(test)]
 mod analyzed_serializer_tests {
-    use crate::mel::types::{
-        self, SimpleParamTypeChecker, Struct,
-        Type::{self, Function},
-    };
     use crate::mel::{
         analysis::{MelAnalysisContext, MelOptimizer, MelTypeChecker},
         compiler::compile,
         serializer::{AstTextSerializer, AstTextSerializerContext, AstVisitorDriver},
+    };
+    use crate::mel::{
+        builtins::SimpleParamTypeChecker,
+        types::{
+            self, Struct,
+            Type::{self, Function},
+        },
     };
 
     #[test]

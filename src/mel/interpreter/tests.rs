@@ -685,12 +685,12 @@ mod builtin_conversion_function_interpreter_tests {
     use std::assert_matches;
 
     use crate::mel::{
+        builtins::{BooleanBuiltin, IntegerBuiltin, RealBuiltin, StringBuiltin, UnsignedBuiltin},
         interpreter::{
             builtins::BuiltinFunctionInterpreter,
             error::BuiltinInterpError,
             values::Value::{self, Tuple},
         },
-        types::{BooleanBuiltin, IntegerBuiltin, RealBuiltin, StringBuiltin, UnsignedBuiltin},
     };
 
     macro_rules! builtin_conversion_function_extended_test {
@@ -981,6 +981,11 @@ mod builtin_function_interpreter_tests {
         mel::{
             analysis::{MelAnalysisContext, MelOptimizer, MelTypeChecker},
             ast::AstVisitorDriver,
+            builtins::{
+                Add_Query_MultiBuiltin, Add_QueryBuiltin, Keep_Query_MultiBuiltin, LowerBuiltin,
+                Match_ReplaceBuiltin, MatchBuiltin, Path_ElementBuiltin, Path_ElementsBuiltin,
+                Remove_Query_MultiBuiltin, Remove_QueryBuiltin, UpperBuiltin,
+            },
             compiler::compile,
             interpreter::{
                 builtins::BuiltinFunctionInterpreter,
@@ -989,12 +994,8 @@ mod builtin_function_interpreter_tests {
                 values::Value::{self, Tuple},
             },
             types::{
-                Add_Query_MultiBuiltin, Add_QueryBuiltin, BuiltinFunctionType,
-                Keep_Query_MultiBuiltin, LowerBuiltin, Match_ReplaceBuiltin, MatchBuiltin,
-                Path_ElementBuiltin, Path_ElementsBuiltin, Remove_Query_MultiBuiltin,
-                Remove_QueryBuiltin,
+                BuiltinFunctionType,
                 Type::{self, Function},
-                UpperBuiltin,
             },
         },
     };

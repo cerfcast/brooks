@@ -28,8 +28,9 @@ use crate::{
     environment::scope::Scopes,
     mel::{
         ast::{ComparisonOperator::NIP, PrefixExpr, PrefixOperator, RealLiteral},
+        builtins::{ParamsTypeCheckerError, ParamsTypeCheckerGenerator},
         error::{AnalysisAssertions, AnalysisError, AnalysisLocatableError, AnalysisPreconditions},
-        types::{ArgumentTypeList, ParamsTypeCheckerError, ParamsTypeCheckerGenerator},
+        types::ArgumentTypeList,
     },
 };
 
@@ -689,11 +690,11 @@ impl AstVisitor<MelAnalysisContext, (), AnalysisLocatableError> for MelTypeCheck
 mod type_check_tests {
     use crate::common::TextLocation;
     use crate::mel::MEL_USER_SET_VARIABLE_STRUCT_NAME;
-    use crate::mel::types::Type::{IPAddress, Real};
-    use crate::mel::types::{
-        BuiltinFunctionType, IntegerBuiltin, RealBuiltin, SimpleParamTypeChecker, StringBuiltin,
-        minimal_core_variable_types,
+    use crate::mel::builtins::{
+        IntegerBuiltin, RealBuiltin, SimpleParamTypeChecker, StringBuiltin,
     };
+    use crate::mel::types::Type::{IPAddress, Real};
+    use crate::mel::types::{BuiltinFunctionType, minimal_core_variable_types};
     use crate::mel::{
         analysis::{AnalysisError, Analyzed, MelAnalysisContext, MelTypeChecker},
         ast::{AstVisitorDriver, BinaryExpr, Expr, FunctionCall, Identifier},

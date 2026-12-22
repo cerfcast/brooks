@@ -22,6 +22,8 @@ pub mod analysis;
 #[allow(dead_code)]
 pub mod ast;
 #[allow(dead_code)]
+pub mod builtins;
+#[allow(dead_code)]
 pub mod compiler;
 #[allow(dead_code)]
 pub mod error;

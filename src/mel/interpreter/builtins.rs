@@ -28,14 +28,14 @@ use brooks_macros::builtin_function_interpreter;
 use crate::{
     environment::scope::Scope,
     mel::{
-        interpreter::{error::BuiltinInterpError, interpret::BuiltinFunction, values::Value},
-        types::{
-            Add_Query_MultiBuiltin, Add_QueryBuiltin, BooleanBuiltin, BuiltinFunctionType,
-            IntegerBuiltin, Keep_Query_MultiBuiltin, LowerBuiltin, Match_ReplaceBuiltin,
-            MatchBuiltin, Path_ElementBuiltin, Path_ElementsBuiltin, RealBuiltin,
-            Remove_Query_MultiBuiltin, Remove_QueryBuiltin, StringBuiltin, Type, UnsignedBuiltin,
-            UpperBuiltin,
+        builtins::{
+            Add_Query_MultiBuiltin, Add_QueryBuiltin, BooleanBuiltin, IntegerBuiltin,
+            Keep_Query_MultiBuiltin, LowerBuiltin, Match_ReplaceBuiltin, MatchBuiltin,
+            Path_ElementBuiltin, Path_ElementsBuiltin, RealBuiltin, Remove_Query_MultiBuiltin,
+            Remove_QueryBuiltin, StringBuiltin, UnsignedBuiltin, UpperBuiltin,
         },
+        interpreter::{error::BuiltinInterpError, interpret::BuiltinFunction, values::Value},
+        types::{BuiltinFunctionType, Type},
     },
 };
 

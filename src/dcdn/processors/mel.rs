@@ -120,8 +120,9 @@ mod test {
         environment::scope::Scopes,
         mel::{
             MEL_USER_SET_VARIABLE_STRUCT_NAME,
+            builtins::builtin_function_types,
             interpreter::values::{Value, mel_var_value_from_type},
-            types::{Type, builtin_function_types, minimal_core_variable_types},
+            types::{Type, minimal_core_variable_types},
         },
         processing::interpret::Interpreter,
         verifying::{
