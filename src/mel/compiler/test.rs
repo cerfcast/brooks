@@ -83,7 +83,7 @@ mod tests {
                 error: CompilerError::SyntaxError(msg),
                 location: _
             }
-            if msg == "Error: plus");
+            if msg == "Incomplete expression at token plus");
     }
 
     #[test]

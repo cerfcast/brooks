@@ -19,7 +19,10 @@ use std::fmt::Display;
 
 use crate::{
     common::TextLocation,
-    mel::{compiler::error::CompilerLocatableError, types::Type},
+    mel::{
+        analysis::BuiltinFunctionCallArgsStaticAnalyzerError,
+        compiler::error::CompilerLocatableError, types::Type,
+    },
 };
 
 #[derive(Debug, Clone)]
@@ -72,7 +75,7 @@ impl Display for AnalysisPreconditions {
 pub enum AnalysisError {
     CompilerError(CompilerLocatableError),
     Mismatch(Type, Type),
-    Static(CompilerLocatableError),
+    Static(BuiltinFunctionCallArgsStaticAnalyzerError),
     RegexSame,
     InvalidType(Vec<Type>, Type),
     Miscount(usize, usize),
@@ -88,7 +91,7 @@ pub enum AnalysisError {
 impl Display for AnalysisError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Static(e) => write!(f, "Syntax error: {:?}", e),
+            Self::Static(e) => write!(f, "{e}"),
             Self::CompilerError(e) => write!(f, "Compiler error: {:?}", e),
             Self::Mismatch(expected, found) => {
                 write!(f, "Expected {:?}, found {:?}", expected, found)

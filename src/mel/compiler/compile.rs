@@ -260,7 +260,7 @@ impl MELCompiler {
             let msg = repr.trim_start_matches("MISSING ");
             format!("Missing: {msg}")
         } else {
-            format!("Error: {repr}")
+            format!("Incomplete expression at token {repr}")
         };
 
         CompilerLocatableError {
