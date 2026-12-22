@@ -99,6 +99,20 @@ pub struct ArgumentTypeList {
     pub args: Vec<Type>,
 }
 
+impl Display for ArgumentTypeList {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "({})",
+            self.args
+                .iter()
+                .map(|f| f.to_string())
+                .collect::<Vec<_>>()
+                .join(",")
+        )
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Tuple {
     pub params: Vec<Type>,
