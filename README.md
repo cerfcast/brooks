@@ -177,14 +177,22 @@ at
 
 ### Contributing
 
-We would _love_ your contributions! Seriously. _Seriously_.
+The authors of Brooks are proud of the fact that this library is written by
+humans, for humans. The authors of Brooks started their work on the library
+because of the technical challenges it presented, like all good computer
+scientists. But, they continue to work on the implementation because of the
+chance it affords them to _meet other people_.
 
-We try to follow a consistent set of rules for writing our code. You can find
-more about that in the [devdocs](./devdocs/).
-
-If you want to contribute but are unsure where to start, please file an
+Big or small; PR or issue report: The authors of Brooks would _love to get your
+artisanal_ contributions, of any kind![^noai] Whatever _you_ feel comfortable
+contributing, we would love to have! If you want to contribute but are unsure
+where to start, please file an
 [issue](https://github.com/cerfcast/brooks/issues) or contact
-[Will Hawkins](mailto:whh8b@obs.cr).
+[Will Hawkins](mailto:whh8b@obs.cr) -- it'll be great to meet you and have your
+expertise.
 
 Open Source is all about community -- we can't wait to have you join the
 effort!!
+
+[^noai]: Just to make it abundantly clear: AI-generated contributions of _any_
+    kind are not welcome.
