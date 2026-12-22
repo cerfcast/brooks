@@ -203,6 +203,7 @@ pub type ReturnTypeCalculator = fn() -> Type;
 pub enum BuiltinFunctionCallArgsTypeCheckerError {
     Miscount(usize, usize),
     Mismatch(Type, Type),
+    NoMatch(String, String),
 }
 
 /// What is required to type check the arguments of a call of a MEL builtin function.
@@ -276,6 +277,57 @@ impl BuiltinFunctionCallArgsTypeChecker for BuiltinFunctionCallTypelessArgsTypeC
 impl Display for BuiltinFunctionCallTypelessArgsTypeChecker {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", ["Any"].repeat(self.count).join(","))
+    }
+}
+
+pub struct BuiltinFunctionCallPolymorphicArgsTypeChecker {
+    pub polymorphic_param_types: Vec<Vec<Type>>,
+}
+
+impl BuiltinFunctionCallPolymorphicArgsTypeChecker {
+    pub fn new(ps: &[Tuple]) -> Self {
+        Self {
+            polymorphic_param_types: ps.iter().map(|t| t.params.clone()).collect::<Vec<_>>(),
+        }
+    }
+}
+
+impl BuiltinFunctionCallArgsTypeChecker for BuiltinFunctionCallPolymorphicArgsTypeChecker {
+    fn check(&self, a: ArgumentTypeList) -> Result<(), BuiltinFunctionCallArgsTypeCheckerError> {
+        if self
+            .polymorphic_param_types
+            .iter()
+            .find(|f| **f == a.args)
+            .is_none()
+        {
+            Err(BuiltinFunctionCallArgsTypeCheckerError::NoMatch(
+                self.to_string(),
+                a.to_string(),
+            ))
+        } else {
+            Ok(())
+        }
+    }
+}
+
+impl Display for BuiltinFunctionCallPolymorphicArgsTypeChecker {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{}",
+            self.polymorphic_param_types
+                .iter()
+                .map(|a| {
+                    "(".to_string()
+                        + &a.iter()
+                            .map(|e| e.to_string())
+                            .collect::<Vec<_>>()
+                            .join(",")
+                        + ")"
+                })
+                .collect::<Vec<_>>()
+                .join(" or ")
+        )
     }
 }
 
