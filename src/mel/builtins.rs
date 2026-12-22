@@ -232,28 +232,8 @@ impl ParamsStaticAnalyzer for BuiltinFunctionIpStaticAnalyzer {
     ) -> Result<Vec<Argument<()>>, ParamsStaticAnalyzerError> {
         let mut args = args.to_vec();
         if let Expr::Literal(ast::Literal::String(raw_ip_str), text_location, _) = &args[0].expr {
-            let (raw_ip, raw_nm) = if let Some(nm_loc) = raw_ip_str.literal.find("/") {
-                (
-                    &raw_ip_str.literal[..nm_loc],
-                    &raw_ip_str.literal[nm_loc + 1..],
-                )
-            } else {
-                (raw_ip_str.literal.as_str(), "")
-            };
-
-            let parsed_ip = match raw_ip.parse::<IpAddr>() {
-                Ok(parsed_ip) => parsed_ip,
-                Err(e) => return Err(ParamsStaticAnalyzerError::Static(e.into())),
-            };
-
-            let parsed_nm = if !raw_nm.is_empty() {
-                match raw_nm.parse::<u16>() {
-                    Ok(parsed_nm) => Some(parsed_nm),
-                    Err(e) => return Err(ParamsStaticAnalyzerError::Static(e.into())),
-                }
-            } else {
-                None
-            };
+            let (parsed_ip, parsed_nm) = parse_ip_and_netmask(&raw_ip_str.literal)
+                .map_err(|e| BuiltinFunctionCallArgsStaticAnalyzerError::Static(Box::new(e)))?;
 
             args[0] = Argument {
                 expr: Literal(

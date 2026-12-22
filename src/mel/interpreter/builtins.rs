@@ -39,6 +39,7 @@ use crate::{
         },
         types::{BuiltinFunctionTypeCheckable, Type},
     },
+    utils::parse_ip_and_netmask,
 };
 
 type BuiltinInterpResult = Result<Value, Box<BuiltinInterpError>>;
@@ -499,9 +500,12 @@ impl BuiltinFunctionInterpreter for IpBuiltin {
         let arg = &args[0];
 
         let result = match arg {
-            Value::String(value) => todo!(),
-            r @ Value::IPAddress(_) => r.clone(),
-            Value::Boolean(b) => Value::Real(if *b { 1.0 } else { 0.0 }),
+            Value::String(value) => {
+                let (ip, nm) = parse_ip_and_netmask(value)
+                    .map_err(|e| BuiltinInterpError::RuntimeError(format!("{e}")))?;
+                Value::IPAddress((ip, nm))
+            }
+            // All others are errors (or should have been optimized away!)
             t => {
                 return Err(BuiltinInterpError::RuntimeError(format!(
                     "Semantics of calling ip on an argument with type {} are undefined",
