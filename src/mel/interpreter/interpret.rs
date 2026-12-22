@@ -463,7 +463,7 @@ impl AstVisitor<MelInterpContext, Analyzed, Box<InterpLocatableError>> for MelIn
         };
 
         let argument_list_values = match argument_list_values {
-            f @ Value::ArgumentList(_) => f,
+            f @ Value::Tuple(_) => f,
             o => {
                 return Err(InterpLocatableError {
                     error: InterpError::Assertion(
@@ -564,7 +564,7 @@ impl AstVisitor<MelInterpContext, Analyzed, Box<InterpLocatableError>> for MelIn
             arg_values.push(arg_value.clone());
         }
 
-        Ok(context.update_val(Some(Value::ArgumentList(arg_values))))
+        Ok(context.update_val(Some(Value::Tuple(arg_values))))
     }
 
     fn visit_argument(

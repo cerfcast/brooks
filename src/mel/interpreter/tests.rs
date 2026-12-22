@@ -688,7 +688,7 @@ mod builtin_conversion_function_interpreter_tests {
         interpreter::{
             builtins::BuiltinFunctionInterpreter,
             error::BuiltinInterpError,
-            values::Value::{self, ArgumentList},
+            values::Value::{self, Tuple},
         },
         types::{BooleanBuiltin, IntegerBuiltin, RealBuiltin, StringBuiltin, UnsignedBuiltin},
     };
@@ -696,7 +696,7 @@ mod builtin_conversion_function_interpreter_tests {
     macro_rules! builtin_conversion_function_extended_test {
         ($interp:expr, $input:expr, $output:pat) => {
             let interpreter = $interp;
-            let arg_values = ArgumentList(vec![$input]);
+            let arg_values = Tuple(vec![$input]);
             assert_matches!(interpreter.interpw(arg_values), Ok($output));
         };
     }
@@ -704,7 +704,7 @@ mod builtin_conversion_function_interpreter_tests {
     macro_rules! builtin_conversion_function_simple_test {
         ($interp:expr, $input_type:tt, $input:expr, $output_type:tt, $output:pat $(, $condition:expr)?) => {
             let interpreter = $interp;
-            let arg_values = ArgumentList(vec![Value::$input_type($input),
+            let arg_values = Tuple(vec![Value::$input_type($input),
             ]);
 
             assert_matches!(
@@ -719,7 +719,7 @@ mod builtin_conversion_function_interpreter_tests {
     fn test_interpret_builtin_function_boolean() {
         let bb = BooleanBuiltin {};
 
-        let arg_values = ArgumentList(vec![
+        let arg_values = Tuple(vec![
             Value::String("5".to_string()),
             Value::String("5".to_string()),
         ]);
@@ -758,7 +758,7 @@ mod builtin_conversion_function_interpreter_tests {
     fn test_interpret_builtin_function_integer() {
         let ib = IntegerBuiltin {};
 
-        let arg_values = ArgumentList(vec![
+        let arg_values = Tuple(vec![
             Value::String("5".to_string()),
             Value::String("5".to_string()),
         ]);
@@ -802,7 +802,7 @@ mod builtin_conversion_function_interpreter_tests {
     fn test_interpret_builtin_function_string() {
         let ib = StringBuiltin {};
 
-        let arg_values = ArgumentList(vec![
+        let arg_values = Tuple(vec![
             Value::String("5".to_string()),
             Value::String("5".to_string()),
         ]);
@@ -870,7 +870,7 @@ mod builtin_conversion_function_interpreter_tests {
     fn test_interpret_builtin_function_unsigned() {
         let ib = UnsignedBuiltin {};
 
-        let arg_values = ArgumentList(vec![
+        let arg_values = Tuple(vec![
             Value::String("5".to_string()),
             Value::String("5".to_string()),
         ]);
@@ -927,7 +927,7 @@ mod builtin_conversion_function_interpreter_tests {
     fn test_interpret_builtin_function_real() {
         let ib = RealBuiltin {};
 
-        let arg_values = ArgumentList(vec![
+        let arg_values = Tuple(vec![
             Value::String("5".to_string()),
             Value::String("5".to_string()),
         ]);
@@ -986,7 +986,7 @@ mod builtin_function_interpreter_tests {
                 builtins::BuiltinFunctionInterpreter,
                 error::{BuiltinInterpError, InterpError},
                 interpret::{MelInterp, MelInterpContext},
-                values::Value::{self, ArgumentList},
+                values::Value::{self, Tuple},
             },
             types::{
                 Add_Query_MultiBuiltin, Add_QueryBuiltin, BuiltinFunctionType,
@@ -2688,7 +2688,7 @@ mod builtin_function_interpreter_tests {
     fn test_interpret_builtin_function_query_path() {
         let b = Add_Query_MultiBuiltin {};
 
-        let arg_values = ArgumentList(vec![
+        let arg_values = Tuple(vec![
             Value::String("a=b&c=d".to_string()),
             Value::String("n=v".to_string()),
         ]);
@@ -2700,7 +2700,7 @@ mod builtin_function_interpreter_tests {
     fn test_interpret_builtin_function_query_path_trimmed_spaces() {
         let b = Add_Query_MultiBuiltin {};
 
-        let arg_values = ArgumentList(vec![
+        let arg_values = Tuple(vec![
             Value::String("a=b&c=d&x=x".to_string()),
             Value::String("n=v, x=y".to_string()),
         ]);
@@ -2712,7 +2712,7 @@ mod builtin_function_interpreter_tests {
     fn test_interpret_builtin_function_query_path_trimmed_spaces_in_value() {
         let b = Add_Query_MultiBuiltin {};
 
-        let arg_values = ArgumentList(vec![
+        let arg_values = Tuple(vec![
             Value::String("a=b&c=d&x=x".to_string()),
             Value::String("n=v, x= y ".to_string()),
         ]);
@@ -2724,7 +2724,7 @@ mod builtin_function_interpreter_tests {
     fn test_interpret_builtin_function_query_path_trimmed_spaces_in_value_embedded_in_value() {
         let b = Add_Query_MultiBuiltin {};
 
-        let arg_values = ArgumentList(vec![
+        let arg_values = Tuple(vec![
             Value::String("a=b&c=d&x=x".to_string()),
             Value::String("n=v, x= \"y is y\"".to_string()),
         ]);
@@ -2736,7 +2736,7 @@ mod builtin_function_interpreter_tests {
     fn test_interpret_builtin_function_query_path_wrong_type_params() {
         let b = Add_Query_MultiBuiltin {};
 
-        let arg_values = ArgumentList(vec![
+        let arg_values = Tuple(vec![
             Value::Integer(5),
             Value::String("n=v, x= \"y is y\"".to_string()),
         ]);

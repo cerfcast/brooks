@@ -1330,7 +1330,7 @@ mod type_check_tests {
                 || Type::Integer,
                 || {
                     Box::new(SimpleParamTypeChecker {
-                        p: types::ParameterTypesList {
+                        p: types::Tuple {
                             params: vec![Type::Integer],
                         },
                     })
@@ -1380,7 +1380,7 @@ mod type_check_tests {
                 || Type::Integer,
                 || {
                     Box::new(SimpleParamTypeChecker {
-                        p: types::ParameterTypesList {
+                        p: types::Tuple {
                             params: vec![Type::Integer],
                         },
                     })
@@ -1416,7 +1416,7 @@ mod type_check_tests {
                 || Type::Integer,
                 || {
                     Box::new(SimpleParamTypeChecker {
-                        p: types::ParameterTypesList {
+                        p: types::Tuple {
                             params: vec![Type::Integer, Type::String],
                         },
                     })
@@ -1449,7 +1449,7 @@ mod type_check_tests {
                 || Type::Integer,
                 || {
                     Box::new(SimpleParamTypeChecker {
-                        p: types::ParameterTypesList {
+                        p: types::Tuple {
                             params: vec![Type::Integer],
                         },
                     })
@@ -1499,7 +1499,7 @@ mod type_check_tests {
                 || Type::Integer,
                 || {
                     Box::new(SimpleParamTypeChecker {
-                        p: types::ParameterTypesList {
+                        p: types::Tuple {
                             params: vec![Type::Integer, Type::String],
                         },
                     })
@@ -1549,7 +1549,7 @@ mod type_check_tests {
                 || Type::Integer,
                 || {
                     Box::new(SimpleParamTypeChecker {
-                        p: types::ParameterTypesList {
+                        p: types::Tuple {
                             params: vec![Type::Integer, Type::Integer],
                         },
                     })
@@ -1592,7 +1592,7 @@ mod type_check_tests {
                 || Type::Integer,
                 || {
                     Box::new(SimpleParamTypeChecker {
-                        p: types::ParameterTypesList {
+                        p: types::Tuple {
                             params: vec![Type::Integer],
                         },
                     })
@@ -1644,7 +1644,7 @@ mod type_check_tests {
                 || Type::Boolean,
                 || {
                     Box::new(SimpleParamTypeChecker {
-                        p: types::ParameterTypesList {
+                        p: types::Tuple {
                             params: vec![Type::Integer],
                         },
                     })

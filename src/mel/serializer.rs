@@ -1253,7 +1253,7 @@ mod analyzed_serializer_tests {
                 || Type::Integer,
                 || {
                     Box::new(SimpleParamTypeChecker {
-                        p: types::ParameterTypesList {
+                        p: types::Tuple {
                             params: vec![Type::Integer],
                         },
                     })
@@ -1593,7 +1593,7 @@ mod analyzed_serializer_tests {
                 || Type::Boolean,
                 || {
                     Box::new(SimpleParamTypeChecker {
-                        p: types::ParameterTypesList {
+                        p: types::Tuple {
                             params: vec![Type::Integer],
                         },
                     })

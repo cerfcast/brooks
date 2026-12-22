@@ -93,7 +93,7 @@ pub struct ArgumentTypeList {
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
-pub struct ParameterTypesList {
+pub struct Tuple {
     pub params: Vec<Type>,
 }
 
@@ -108,7 +108,7 @@ pub enum Type {
     Regex,
     IPAddress,
     #[serde(skip)]
-    Params(ParameterTypesList),
+    Tuple(Tuple),
     #[serde(skip)]
     Function(String, ReturnTypeCalculator, ParamsTypeCheckerGenerator),
     Struct(Struct),
@@ -119,7 +119,7 @@ pub enum Type {
 impl PartialEq for Type {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
-            (Self::Params(left), Self::Params(right)) => left == right,
+            (Self::Tuple(left), Self::Tuple(right)) => left == right,
             (Self::Function(name, _, _), Self::Function(other_name, _, _)) => name == other_name,
             (Self::Struct(left), Self::Struct(right)) => left == right,
             _ => core::mem::discriminant(self) == core::mem::discriminant(other),
@@ -148,9 +148,9 @@ impl Display for Type {
             Type::String => write!(f, "String"),
             Type::Regex => write!(f, "Regex"),
             Type::IPAddress => write!(f, "IPAddress"),
-            Type::Params(items) => write!(
+            Type::Tuple(items) => write!(
                 f,
-                "Parameters: {}",
+                "Tuple: {}",
                 items
                     .params
                     .iter()
@@ -178,7 +178,7 @@ impl Struct {
 //BEGIN: Simple MEL function parameter type checker.
 
 pub struct SimpleParamTypeChecker {
-    pub p: ParameterTypesList,
+    pub p: Tuple,
 }
 
 impl ParamsTypeChecker for SimpleParamTypeChecker {

@@ -325,7 +325,7 @@ impl LowerBuiltin {
 impl BuiltinFunctionInterpreter for BooleanBuiltin {
     fn interpw(&self, args: Value) -> BuiltinInterpResult {
         let args = match args {
-            Value::ArgumentList(args) => args,
+            Value::Tuple(args) => args,
             _ => return Err(BuiltinInterpError::ArgumentsInvalid.into()),
         };
 
@@ -356,7 +356,7 @@ impl BuiltinFunctionInterpreter for BooleanBuiltin {
 impl BuiltinFunctionInterpreter for IntegerBuiltin {
     fn interpw(&self, args: Value) -> BuiltinInterpResult {
         let args = match args {
-            Value::ArgumentList(args) => args,
+            Value::Tuple(args) => args,
             _ => return Err(BuiltinInterpError::ArgumentsInvalid.into()),
         };
 
@@ -389,7 +389,7 @@ impl BuiltinFunctionInterpreter for IntegerBuiltin {
 impl BuiltinFunctionInterpreter for UnsignedBuiltin {
     fn interpw(&self, args: Value) -> BuiltinInterpResult {
         let args = match args {
-            Value::ArgumentList(args) => args,
+            Value::Tuple(args) => args,
             _ => return Err(BuiltinInterpError::ArgumentsInvalid.into()),
         };
 
@@ -440,7 +440,7 @@ impl BuiltinFunctionInterpreter for UnsignedBuiltin {
 impl BuiltinFunctionInterpreter for RealBuiltin {
     fn interpw(&self, args: Value) -> BuiltinInterpResult {
         let args = match args {
-            Value::ArgumentList(args) => args,
+            Value::Tuple(args) => args,
             _ => return Err(BuiltinInterpError::ArgumentsInvalid.into()),
         };
 
@@ -471,7 +471,7 @@ impl BuiltinFunctionInterpreter for RealBuiltin {
 impl BuiltinFunctionInterpreter for StringBuiltin {
     fn interpw(&self, args: Value) -> BuiltinInterpResult {
         let args = match args {
-            Value::ArgumentList(args) => args,
+            Value::Tuple(args) => args,
             _ => return Err(BuiltinInterpError::ArgumentsInvalid.into()),
         };
 

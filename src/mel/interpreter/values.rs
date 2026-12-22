@@ -109,7 +109,7 @@ pub enum Value {
     Function(Arc<dyn BuiltinFunction>),
     Struct(StructValue),
     #[serde(skip)]
-    ArgumentList(Vec<Value>),
+    Tuple(Vec<Value>),
     Nil,
     #[default]
     Uninitialized,
@@ -131,7 +131,7 @@ impl From<&Value> for Type {
                 builtin_function.params_type_checker(),
             ),
             Value::Struct(struct_value) => Type::Struct(struct_value.tpe.clone()),
-            Value::ArgumentList(_) => todo!(),
+            Value::Tuple(_) => todo!(),
             Value::Nil => Type::Nil,
             Value::Uninitialized => Type::Nil,
         }
@@ -159,7 +159,7 @@ impl Display for Value {
             ),
             Value::Function(bft) => write!(f, "Function: {}", bft.name()),
             Value::Struct(struct_value) => write!(f, "{}", struct_value),
-            Value::ArgumentList(typed_values) => write!(
+            Value::Tuple(typed_values) => write!(
                 f,
                 "Argument List: {}",
                 typed_values
