@@ -32,6 +32,8 @@ pub mod grammar;
 #[allow(dead_code)]
 pub mod interpreter;
 #[allow(dead_code)]
+pub mod isa;
+#[allow(dead_code)]
 pub mod optimize;
 #[allow(dead_code)]
 pub mod serializer;
