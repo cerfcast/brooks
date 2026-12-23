@@ -30,7 +30,7 @@ rand = "0.10.4"
 regex-lite = "0.1.9"
 
 [features]
-default = ["nginx", "dcdn"]
+default = ["dcdn"]
 
 disable-domain = []
 hmds = ["dep:reqwest", "dep:tokio"]
