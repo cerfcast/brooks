@@ -1266,6 +1266,46 @@ mod optimizer_tests {
     }
 
     #[test]
+    #[ignore = "Fix forthcoming"]
+    fn test_optimize_ip_builtin_call_argument() {
+        let expr = "string(ip(\"8.8.8.8\"))";
+
+        let compile_result = compile(expr);
+        let ast = compile_result.expect("Compilation error");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelTypeChecker {};
+        let context = MelAnalysisContext::default();
+        let context = context.update_scopes(&builtin_function_types().into());
+        let result = driver
+            .visit(&ast, &visitor, context)
+            .expect("Could not analyze");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelOptimizer::new_with_builtin_optimizers();
+        let result = driver
+            .visit(&ast, &visitor, result)
+            .expect("Could not analyze");
+
+        let result = result.expr.expect("Could not get the analyzed expression");
+
+        println!("result: {result:?}");
+        let analyzed_expr = match result {
+            Expr::Literal(_, _, analyzed) => analyzed,
+            _ => todo!(),
+        };
+
+        assert_matches!(
+            analyzed_expr,
+            Analyzed {
+                tipe: Type::IPAddress,
+                constant: Some(CompiledConstant::IPAddress((ipa, None)))
+            }
+            if ipa ==Ipv4Addr::from_octets([8,8,8,8])
+        );
+    }
+
+    #[test]
     fn test_wont_optimize_ip_builtin_call() {
         let expr = "ip(a)";
 
