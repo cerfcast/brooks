@@ -160,7 +160,7 @@ to increase awareness about the power and utility of MEL, there is an online
 "compiler explorer"[^godbolt] which can be used to explore how MEL expressions
 are parsed and analyzed:
 
-[melex.brooks.cerfca.st](https://melex.brooks.cerfca.st)
+[melex.brooks.rs](https://melex.brooks.rs)
 
 [^godbolt]: Yes, we are _huge_ fans of [Matt Godbolt](https://xania.org/) and
     the eponymous ~~godbolt.org~~
