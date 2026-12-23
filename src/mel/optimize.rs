@@ -134,10 +134,11 @@ impl ConstEvaluator {
 
                 // Also, mask off the netmask bits from the left operand (first!)
                 let left_bits = left.to_bits()
-                    & (!((1u32 << (32 - left_nm.unwrap_or(32))) - 1))
-                    & (!((1u32 << (32 - right_nm.unwrap_or(32))) - 1));
+                    & (!(((1u64 << (32 - left_nm.unwrap_or(32))) - 1) as u32))
+                    & (!(((1u64 << (32 - right_nm.unwrap_or(32))) - 1) as u32));
 
-                let right_bits = right.to_bits() & (!((1u32 << (32 - right_nm.unwrap_or(32))) - 1));
+                let right_bits =
+                    right.to_bits() & (!(((1u64 << (32 - right_nm.unwrap_or(32))) - 1) as u32));
 
                 (
                     IpAddr::V4(Ipv4Addr::from_bits(left_bits)),
@@ -150,6 +151,8 @@ impl ConstEvaluator {
             _ => return Ok(CompiledConstant::Boolean(false)),
         };
 
+        println!("left: {left}");
+        println!("right: {right}");
         Ok(CompiledConstant::Boolean(if equal {
             left == right
         } else {
@@ -1597,6 +1600,90 @@ mod optimizer_tests {
     #[test]
     fn test_optimize_ipmatch_comparison_expr6() {
         let expr = "ip(\"8.8.8.8/8\") ipmatch ip(\"8.0.5.5/16\")";
+
+        let compile_result = compile(expr);
+        let ast = compile_result.expect("Compilation error");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelTypeChecker {};
+        let context = MelAnalysisContext::default();
+        let context = context.update_scopes(&builtin_function_types().into());
+        let result = driver
+            .visit(&ast, &visitor, context)
+            .expect("Could not analyze");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelOptimizer::new_with_builtin_optimizers();
+        let result = driver
+            .visit(&ast, &visitor, result)
+            .expect("Could not analyze");
+
+        let result = result.expr.expect("Could not get the analyzed expression");
+        let binary_expr = match result {
+            Expr::BinaryExpr(id) => id,
+            _ => todo!(),
+        };
+
+        assert_matches!(
+            *binary_expr,
+            BinaryExpr::<Analyzed> {
+                left: _,
+                right: _,
+                op: _,
+                location: _,
+                aug: Analyzed {
+                    tipe: Type::Boolean,
+                    constant: Some(CompiledConstant::Boolean(true)),
+                }
+            }
+        );
+    }
+
+    #[test]
+    fn test_optimize_ipmatch_comparison_expr7() {
+        let expr = "ip(\"0.0.0.0\") ipmatch ip(\"255.5.5.5/4\")";
+
+        let compile_result = compile(expr);
+        let ast = compile_result.expect("Compilation error");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelTypeChecker {};
+        let context = MelAnalysisContext::default();
+        let context = context.update_scopes(&builtin_function_types().into());
+        let result = driver
+            .visit(&ast, &visitor, context)
+            .expect("Could not analyze");
+
+        let driver = AstVisitorDriver {};
+        let visitor = MelOptimizer::new_with_builtin_optimizers();
+        let result = driver
+            .visit(&ast, &visitor, result)
+            .expect("Could not analyze");
+
+        let result = result.expr.expect("Could not get the analyzed expression");
+        let binary_expr = match result {
+            Expr::BinaryExpr(id) => id,
+            _ => todo!(),
+        };
+
+        assert_matches!(
+            *binary_expr,
+            BinaryExpr::<Analyzed> {
+                left: _,
+                right: _,
+                op: _,
+                location: _,
+                aug: Analyzed {
+                    tipe: Type::Boolean,
+                    constant: Some(CompiledConstant::Boolean(false)),
+                }
+            }
+        );
+    }
+
+    #[test]
+    fn test_optimize_ipmatch_comparison_expr8() {
+        let expr = "ip(\"0.0.0.0\") ipmatch ip(\"255.5.5.5/0\")";
 
         let compile_result = compile(expr);
         let ast = compile_result.expect("Compilation error");
