@@ -206,6 +206,11 @@ mod interpreter_tests {
         );
         mel_evaluation_test!("\"testing\" ~= regex(\"testing\")", Value::Boolean(true));
         mel_evaluation_test!("\"t3sting\" ~= regex(\"testing\")", Value::Boolean(false));
+        mel_evaluation_test!(
+            "string(regex(\"testing\"))",
+            Value::String(s),
+            s == "testing"
+        );
     }
 
     #[test]

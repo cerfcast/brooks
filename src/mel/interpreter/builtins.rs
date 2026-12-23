@@ -541,6 +541,8 @@ impl BuiltinFunctionInterpreter for RegexBuiltin {
                     .map_err(|e| BuiltinInterpError::RuntimeError(format!("{e}")))?;
                 Value::Regex(re)
             }
+            // TODO: If/when argument parameters are optimized, this branch will not be necessary.
+            Value::Regex(value) => Value::Regex(value.clone()),
             // All others are errors (or should have been optimized away!)
             t => {
                 return Err(BuiltinInterpError::RuntimeError(format!(
