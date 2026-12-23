@@ -164,6 +164,11 @@ mod interpreter_tests {
         mel_evaluation_test!("not (true and false)", Value::Boolean(true));
         mel_evaluation_test!("not true and false", Value::Boolean(false));
         mel_evaluation_test!(
+            "string(ip(\"192.168.0.1\"))",
+            Value::String(s),
+            s == "192.168.0.1"
+        );
+        mel_evaluation_test!(
             "ip(\"192.168.1.1\") ipmatch ip(\"192.168.1.1\")",
             Value::Boolean(true)
         );

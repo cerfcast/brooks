@@ -506,7 +506,9 @@ impl BuiltinFunctionInterpreter for IpBuiltin {
                     .map_err(|e| BuiltinInterpError::RuntimeError(format!("{e}")))?;
                 Value::IPAddress((ip, nm))
             }
-            // All others are errors (or should have been optimized away!)
+            // TODO: If/when argument parameters are optimized, this branch will not be necessary.
+            Value::IPAddress(value) => Value::IPAddress(*value),
+            // All others are errors
             t => {
                 return Err(BuiltinInterpError::RuntimeError(format!(
                     "Semantics of calling ip on an argument with type {} are undefined",
