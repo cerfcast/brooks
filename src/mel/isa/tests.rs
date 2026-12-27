@@ -17,14 +17,21 @@
 
 #[cfg(test)]
 pub mod test_assembler {
-    use crate::mel::{
-        analysis::MelTypeChecker,
-        ast::AstVisitorDriver,
-        compiler::compile,
-        isa::program::Program,
-        isa::v1::{AbiV1, LayoutV1},
-        optimize::MelOptimizer,
-        types::builtin_function_types,
+
+    use crate::{
+        environment::scope::Scope,
+        mel::{
+            analysis::MelTypeChecker,
+            ast::AstVisitorDriver,
+            compiler::compile,
+            interpreter::values::Value,
+            isa::{
+                program::Program,
+                v1::{AbiV1, LayoutV1},
+            },
+            optimize::MelOptimizer,
+            types::{Type, builtin_function_types},
+        },
     };
 
     #[test]
@@ -47,11 +54,55 @@ pub mod test_assembler {
             .visit(&result, &mut visitor)
             .expect("Could not analyze");
 
-        let result = Program::<AbiV1, LayoutV1>::assemble(result)
+        let layout = LayoutV1::default();
+        let result = Program::<AbiV1, LayoutV1>::assemble(result, &layout)
             .expect("Could not assemble a valid, analyzed MEL expression");
 
         let expected = "Push: Integer: 9";
 
         pretty_assertions::assert_eq!(result.to_string(), expected)
+    }
+
+    #[test]
+    fn test_basic_v1_abi_assembler_layout() {
+        let expr = "a + b";
+
+        let compile_result = compile(expr);
+        let ast = compile_result.expect("Compilation error");
+
+        let driver = AstVisitorDriver {};
+
+        let mut tys = builtin_function_types();
+        tys = tys.insert("a", Type::Integer);
+        tys = tys.insert("b", Type::Integer);
+        let mut visitor = MelTypeChecker { tys: tys.into() };
+
+        let result = driver.visit(&ast, &mut visitor).expect("Could not analyze");
+
+        let driver = AstVisitorDriver {};
+        let mut visitor = MelOptimizer::new_with_builtin_optimizers();
+        let result = driver
+            .visit(&result, &mut visitor)
+            .expect("Could not analyze");
+
+        let mut vals = Scope::<Value>::default();
+        vals = vals.insert("a", Value::Integer(5));
+        vals = vals.insert("b", Value::Integer(255));
+
+        let layout = LayoutV1::from(vals);
+
+        let result = Program::<AbiV1, LayoutV1>::assemble(result, &layout)
+            .expect("Could not assemble a valid, analyzed MEL expression");
+
+        let expected = "Read: Identifier reference to a
+Read: Identifier reference to b
+Integer Add";
+
+        pretty_assertions::assert_eq!(result.to_string(), expected);
+
+        let expected = "000000050000000ff";
+        let expected_reverse = "0000000ff00000005";
+        let actual = format!("{layout}");
+        assert!(actual == expected || actual == expected_reverse);
     }
 }

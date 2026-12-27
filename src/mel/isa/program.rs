@@ -24,12 +24,14 @@ use std::marker::PhantomData;
 pub enum OperandTypedValue<L: Layout> {
     Integer(i64),
     StringRef(L::MemoryReference),
+    IdentifierRef(L::MemoryReference),
 }
 
 impl<L: Layout> Display for OperandTypedValue<L> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             OperandTypedValue::Integer(s) => write!(f, "Integer: {s}"),
+            OperandTypedValue::IdentifierRef(s) => write!(f, "Identifier reference {s}"),
             OperandTypedValue::StringRef(sr) => write!(f, "String Reference: {sr}"),
         }
     }
@@ -49,6 +51,7 @@ impl<L: Layout> Display for Operand<L> {
 #[derive(Debug, Clone)]
 pub enum Operator {
     Push,
+    Read,
     IntegerAdd,
 }
 
@@ -56,6 +59,7 @@ impl Display for Operator {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Operator::Push => write!(f, "Push"),
+            Operator::Read => write!(f, "Read"),
             Operator::IntegerAdd => write!(f, "Integer Add"),
         }
     }
@@ -78,14 +82,18 @@ impl<L: Layout> Display for Instruction<L> {
 
 pub trait Abi: Debug + Default + Clone {}
 
+pub trait LayoutReference: Debug + Display + Clone {
+    type Native;
+    fn to_native(&self) -> Self::Native;
+}
+
 pub trait Layout: Debug + Default + Clone {
-    type MemoryReference: Debug + Display + Clone;
+    type MemoryReference: LayoutReference;
 }
 
 #[derive(Debug, Clone)]
 pub struct Program<A: Abi, L: Layout> {
     _a: PhantomData<A>,
-    _l: PhantomData<L>,
     ops: Vec<Instruction<L>>,
 }
 
@@ -102,7 +110,6 @@ impl<A: Abi, L: Layout> Default for Program<A, L> {
     fn default() -> Self {
         Self {
             _a: Default::default(),
-            _l: Default::default(),
             ops: vec![],
         }
     }

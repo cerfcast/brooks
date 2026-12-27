@@ -20,6 +20,7 @@
 use std::fmt::{Debug, Display};
 
 use crate::logging::LogMsgs;
+use crate::mel::isa::v1::LayoutV1;
 use crate::mel::optimize::CompiledConstant;
 use crate::{
     common::TextLocation,
@@ -52,27 +53,19 @@ type AssembleResult<A, L> = Result<ISAContext<A, L>, Box<AssembleError>>;
 
 #[derive(Debug, Default)]
 struct ISAContext<A: Abi, L: Layout> {
+    pub layout: L,
     pub program: Program<A, L>,
     pub log: LogMsgs,
 }
 
-#[derive(Debug, Default)]
-struct Assembler<A: Abi, L: Layout> {
-    pub context: ISAContext<A, L>,
+#[derive(Debug)]
+struct Assembler<'a, A: Abi, L: Layout> {
+    pub layout: &'a L,
+    pub program: Program<A, L>,
+    pub log: LogMsgs,
 }
 
-macro_rules! _use_log {
-    ($context:ident, $logx:expr) => {
-        match $context {
-            ISAContext { log } => {
-                let logp = $logx(log);
-                ISAContext { log: logp }
-            }
-        }
-    };
-}
-
-impl<A: Abi, L: Layout> AstVisitor<(), Analyzed, Box<AssembleError>> for Assembler<A, L> {
+impl<'a, A: Abi> AstVisitor<(), Analyzed, Box<AssembleError>> for Assembler<'a, A, LayoutV1<'a>> {
     fn visit_function_call(
         &mut self,
         _ast: &FunctionCall<Analyzed>,
@@ -86,7 +79,16 @@ impl<A: Abi, L: Layout> AstVisitor<(), Analyzed, Box<AssembleError>> for Assembl
         _ast: &Identifier<Analyzed>,
         _driver: &AstVisitorDriver,
     ) -> AstVisitorResult<(), Box<AssembleError>> {
-        todo!()
+        let r = self.layout.get_ref(&_ast.identifier);
+
+        self.program = self.program.add(Instruction {
+            opcode: Operator::Read,
+            operand: Some(Operand::<LayoutV1<'_>> {
+                value: OperandTypedValue::IdentifierRef(r),
+            }),
+        });
+
+        Ok(())
     }
 
     fn visit_binary_expr(
@@ -97,9 +99,9 @@ impl<A: Abi, L: Layout> AstVisitor<(), Analyzed, Box<AssembleError>> for Assembl
         driver.visit(&ast.left, self)?;
         driver.visit(&ast.right, self)?;
 
-        self.context.program = match &ast.op {
+        self.program = match &ast.op {
             BinaryInfixOperator::Math(math_operator) => match math_operator {
-                ast::MathOperator::Plus => self.context.program.add(Instruction::<L> {
+                ast::MathOperator::Plus => self.program.add(Instruction::<LayoutV1> {
                     opcode: Operator::IntegerAdd,
                     operand: None,
                 }),
@@ -121,10 +123,10 @@ impl<A: Abi, L: Layout> AstVisitor<(), Analyzed, Box<AssembleError>> for Assembl
     ) -> AstVisitorResult<(), Box<AssembleError>> {
         let constant = &ast.0;
 
-        self.context.program = match constant {
-            CompiledConstant::Integer(i) => self.context.program.add(Instruction::<L> {
+        self.program = match constant {
+            CompiledConstant::Integer(i) => self.program.add(Instruction::<LayoutV1> {
                 opcode: Operator::Push,
-                operand: Some(Operand::<L> {
+                operand: Some(Operand::<LayoutV1> {
                     value: OperandTypedValue::Integer(*i),
                 }),
             }),
@@ -158,14 +160,21 @@ impl<A: Abi, L: Layout> AstVisitor<(), Analyzed, Box<AssembleError>> for Assembl
     }
 }
 
-impl<A: Abi, L: Layout> Program<A, L> {
+impl<A: Abi> Program<A, LayoutV1<'_>> {
     /// TODO
-    pub fn assemble(value: Expr<Analyzed>) -> Result<Self, AssembleError> {
+    pub fn assemble<'a>(
+        value: Expr<Analyzed>,
+        layout: &'a LayoutV1,
+    ) -> Result<Program<A, LayoutV1<'a>>, AssembleError> {
         let driver = AstVisitorDriver {};
-        let mut assembler = Assembler::default();
+        let mut assembler = Assembler {
+            layout,
+            program: Program::<A, LayoutV1>::default(),
+            log: LogMsgs::default(),
+        };
 
         driver.visit(&value, &mut assembler).map_err(|e| *e)?;
 
-        Ok(assembler.context.program)
+        Ok(assembler.program)
     }
 }
