@@ -437,6 +437,14 @@ impl AstVisitor<Expr<Analyzed>, Analyzed, AnalysisLocatableError> for MelOptimiz
         let left = driver.visit(&ast.left, self)?;
         let right = driver.visit(&ast.right, self)?;
 
+        let semi_optimized_binary_expr = BinaryExpr::<Analyzed> {
+            left: left.clone(),
+            op: ast.op.clone(),
+            right: right.clone(),
+            aug: ast.aug.clone(),
+            location: ast.location.clone(),
+        };
+
         match (&left, &right) {
             (Expr::Constant(cl, _, _), Expr::Constant(cr, _, _)) => {
                 if ConstEvaluator::const_evaluatable(&ast.op) {
@@ -459,10 +467,10 @@ impl AstVisitor<Expr<Analyzed>, Analyzed, AnalysisLocatableError> for MelOptimiz
                         },
                     ))
                 } else {
-                    Ok(Expr::BinaryExpr(Arc::new(ast.clone())))
+                    Ok(Expr::BinaryExpr(Arc::new(semi_optimized_binary_expr)))
                 }
             }
-            _ => Ok(Expr::BinaryExpr(Arc::new(ast.clone()))),
+            _ => Ok(Expr::BinaryExpr(Arc::new(semi_optimized_binary_expr))),
         }
     }
 
@@ -543,7 +551,7 @@ mod optimizer_tests {
         environment::scope::Scope,
         mel::{
             analysis::{Analyzed, MelTypeChecker},
-            ast::{AstVisitorDriver, Expr},
+            ast::{AstVisitorDriver, BinaryExpr, Expr},
             compiler::compile,
             optimize::{CompiledConstant, MelOptimizer},
             types::{Type, builtin_function_types},
@@ -1306,6 +1314,43 @@ mod optimizer_tests {
         assert_matches!(
             analyzed_expr,
             Analyzed { tipe: Type::Regex } /*if format!("{re}").contains("t[es]ting")*/
+        );
+    }
+
+    #[test]
+    fn test_semi_optimize_regex_builtin_call_in_binary_expr() {
+        let expr = "\"testing\" ~= regex(\"t[es]ting\")";
+
+        let compile_result = compile(expr);
+        let ast = compile_result.expect("Compilation error");
+
+        let driver = AstVisitorDriver {};
+
+        let tys = builtin_function_types();
+        let mut visitor = MelTypeChecker { tys: tys.into() };
+        let result = driver.visit(&ast, &mut visitor).expect("Could not analyze");
+
+        let driver = AstVisitorDriver {};
+        let mut visitor = MelOptimizer::new_with_builtin_optimizers();
+        let result = driver
+            .visit(&result, &mut visitor)
+            .expect("Could not analyze");
+
+        let analyzed_expr = match result {
+            Expr::BinaryExpr(bin_expr) => bin_expr,
+            _ => todo!(),
+        };
+
+        assert_matches!(
+            &*analyzed_expr,
+            BinaryExpr {
+                left: Expr::Constant(CompiledConstant::String(s), _, _),
+                op: _,
+                right: Expr::Constant(CompiledConstant::Regex(r), _, _),
+                aug: _,
+                location: _
+            }
+            if s == "testing" && r.to_string() == "t[es]ting"
         );
     }
 }
