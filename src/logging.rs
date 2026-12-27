@@ -72,7 +72,7 @@ impl From<LogLevel> for log::Level {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct LogMsg {
     msg: String,
     location: Option<Box<dyn Location>>,
@@ -109,7 +109,7 @@ impl LogMsg {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct LogMsgs {
     msgs: Vec<LogMsg>,
     level: LogLevel,

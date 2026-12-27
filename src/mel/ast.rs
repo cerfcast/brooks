@@ -15,11 +15,10 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-use crate::common::TextLocation;
 use crate::mel::grammar::GrammarNode;
+use crate::{common::TextLocation, mel::optimize::CompiledConstant};
 use brooks_macros::{grammar_location, grammar_name};
-use regex_lite::Regex;
-use std::{fmt::Debug, net::IpAddr, sync::Arc};
+use std::{fmt::Debug, sync::Arc};
 
 #[grammar_name(mel)]
 #[grammar_location]
@@ -84,7 +83,6 @@ pub enum BinaryInfixOperator {
     Comparison(ComparisonOperator),
     Math(MathOperator),
     Concat(StringConcatOperator),
-    MemberAccess(MemberAccessOperator),
 }
 
 #[derive(Debug, Clone)]
@@ -180,7 +178,7 @@ pub enum Expr<A: Debug + Clone> {
     Identifier(Arc<Identifier<A>>),
     ArgumentList(Arc<ArgumentList<A>>),
     Argument(Arc<Argument<A>>),
-    Literal(Literal, TextLocation, A),
+    Constant(CompiledConstant, TextLocation, A),
     MemberAccess(Arc<MemberAccessExpression<A>>),
 }
 
@@ -195,115 +193,67 @@ impl<A: Debug + Clone> Expr<A> {
             Expr::ArgumentList(argument_list) => argument_list.location.clone(),
             Expr::Argument(argument) => argument.location.clone(),
             Expr::MemberAccess(member_access) => member_access.location.clone(),
-            Expr::Literal(_, location, _) => location.clone(),
+            Expr::Constant(_, location, _) => location.clone(),
         }
     }
 }
 
 #[grammar_name(literal)]
-#[derive(Debug, Clone)]
-pub enum Literal {
-    Boolean(BooleanLiteral),
-    Number(NumberLiteral),
-    Real(RealLiteral),
-    String(StringLiteral),
-    Regex(RegexLiteral),
-    IPAddress(IPAddressLiteral),
-}
+#[derive(Debug, Clone, PartialEq)]
+pub enum Literal {}
 
 #[grammar_name(boolean_literal)]
 #[derive(Debug, Clone, PartialEq)]
-pub enum BooleanLiteral {
-    True,
-    False,
-}
+pub enum BooleanLiteral {}
 
 #[derive(Debug, Clone)]
 #[grammar_name(real_literal)]
-pub struct RealLiteral {
-    pub literal: f64,
-}
+pub struct RealLiteral {}
 
 #[derive(Debug, Clone)]
 #[grammar_name(number_literal)]
-pub struct NumberLiteral {
-    pub literal: i64,
-}
+pub struct NumberLiteral {}
 
 #[derive(Debug, Clone)]
 #[grammar_name(string_literal)]
-pub struct StringLiteral {
-    pub literal: String,
-}
-
-#[derive(Debug, Clone)]
-#[grammar_name(regex_literal)]
-pub struct RegexLiteral {
-    pub literal: Regex,
-}
-
-#[derive(Debug, Clone)]
-#[grammar_name(ip_literal)]
-pub struct IPAddressLiteral {
-    pub literal: IpAddr,
-    pub nm: Option<u16>,
-}
+pub struct StringLiteral {}
 
 pub type AstVisitorResult<T, E> = Result<T, E>;
 
 pub trait AstVisitor<T, A: Debug + Clone, E> {
     fn visit_function_call(
-        &self,
+        &mut self,
         ast: &FunctionCall<A>,
-        context: T,
         driver: &AstVisitorDriver,
     ) -> AstVisitorResult<T, E>;
     fn visit_identifier(
-        &self,
+        &mut self,
         ast: &Identifier<A>,
-        context: T,
-        driver: &AstVisitorDriver,
-    ) -> AstVisitorResult<T, E>;
-    fn visit_argument_list(
-        &self,
-        ast: &ArgumentList<A>,
-        context: T,
-        driver: &AstVisitorDriver,
-    ) -> AstVisitorResult<T, E>;
-    fn visit_argument(
-        &self,
-        ast: &Argument<A>,
-        context: T,
         driver: &AstVisitorDriver,
     ) -> AstVisitorResult<T, E>;
     fn visit_member_access_expr(
-        &self,
+        &mut self,
         ast: &MemberAccessExpression<A>,
-        context: T,
         driver: &AstVisitorDriver,
     ) -> AstVisitorResult<T, E>;
     fn visit_binary_expr(
-        &self,
+        &mut self,
         ast: &BinaryExpr<A>,
-        context: T,
         driver: &AstVisitorDriver,
     ) -> AstVisitorResult<T, E>;
     fn visit_prefix_expr(
-        &self,
+        &mut self,
         ast: &PrefixExpr<A>,
-        context: T,
         driver: &AstVisitorDriver,
     ) -> AstVisitorResult<T, E>;
     fn visit_ternary_expr(
-        &self,
+        &mut self,
         ast: &TernaryExpr<A>,
-        context: T,
         driver: &AstVisitorDriver,
     ) -> AstVisitorResult<T, E>;
-    fn visit_literal(
-        &self,
-        ast: (&Literal, &TextLocation, &A),
-        context: T,
+    fn visit_constant(
+        &mut self,
+        ast: (&CompiledConstant, &TextLocation, &A),
         driver: &AstVisitorDriver,
     ) -> AstVisitorResult<T, E>;
 }
@@ -315,29 +265,21 @@ impl AstVisitorDriver {
     pub fn visit<T, A: Debug + Clone, E>(
         &self,
         node: &Expr<A>,
-        visitor: &impl AstVisitor<T, A, E>,
-        context: T,
+        visitor: &mut impl AstVisitor<T, A, E>,
     ) -> AstVisitorResult<T, E> {
         match node {
-            Expr::Argument(argument) => visitor.visit_argument(argument, context, self),
-            Expr::ArgumentList(argument_list) => {
-                visitor.visit_argument_list(argument_list, context, self)
-            }
-            Expr::Identifier(identifier) => visitor.visit_identifier(identifier, context, self),
-            Expr::FunctionCall(function_call) => {
-                visitor.visit_function_call(function_call, context, self)
-            }
-            Expr::BinaryExpr(binary_expr) => visitor.visit_binary_expr(binary_expr, context, self),
-            Expr::PrefixExpr(prefix_expr) => visitor.visit_prefix_expr(prefix_expr, context, self),
+            Expr::Identifier(identifier) => visitor.visit_identifier(identifier, self),
+            Expr::FunctionCall(function_call) => visitor.visit_function_call(function_call, self),
+            Expr::BinaryExpr(binary_expr) => visitor.visit_binary_expr(binary_expr, self),
+            Expr::PrefixExpr(prefix_expr) => visitor.visit_prefix_expr(prefix_expr, self),
             Expr::MemberAccess(member_access_expr) => {
-                visitor.visit_member_access_expr(member_access_expr, context, self)
+                visitor.visit_member_access_expr(member_access_expr, self)
             }
-            Expr::TernaryExpr(ternary_expr) => {
-                visitor.visit_ternary_expr(ternary_expr, context, self)
+            Expr::TernaryExpr(ternary_expr) => visitor.visit_ternary_expr(ternary_expr, self),
+            Expr::Constant(constant, location, aug) => {
+                visitor.visit_constant((constant, location, aug), self)
             }
-            Expr::Literal(literal, location, aug) => {
-                visitor.visit_literal((literal, location, aug), context, self)
-            }
+            _ => unreachable!(),
         }
     }
 }

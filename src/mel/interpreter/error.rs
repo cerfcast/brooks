@@ -19,42 +19,20 @@
 
 use std::{error::Error, fmt::Display};
 
-use crate::{
-    common::TextLocation,
-    mel::{ast::BinaryInfixOperator, interpreter::interpret::MelInterpContext, types::Type},
-};
+use crate::{common::TextLocation, logging::LogMsgs, mel::types::Type};
 
 #[derive(Debug, Clone)]
 pub enum InterpAssertion {
     TypeMismatch(Type, Type),
-    SuccessWithoutValue(String, String),
-    UnexpectedOperator(BinaryInfixOperator),
 }
 
 impl Display for InterpAssertion {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            InterpAssertion::SuccessWithoutValue(what, whre) => write!(
-                f,
-                "Successful evaluation of subexpression {what} did not yield a value in {whre}"
-            ),
-            InterpAssertion::UnexpectedOperator(oper) => write!(
-                f,
-                "Unexpected binary infix operator during evaluation: {oper}",
-            ),
             InterpAssertion::TypeMismatch(expected, actual) => {
                 write!(f, "Expected type {expected}, have type {actual}",)
             }
         }
-    }
-}
-
-#[derive(Debug, Clone)]
-pub enum MelInterpPreconditions {}
-
-impl Display for MelInterpPreconditions {
-    fn fmt(&self, _f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        Ok(())
     }
 }
 
@@ -139,7 +117,7 @@ impl Display for TypedValueError {
 pub struct InterpLocatableError {
     pub error: Box<InterpError>,
     pub location: TextLocation,
-    pub context: MelInterpContext,
+    pub logs: LogMsgs,
 }
 
 impl Display for InterpLocatableError {

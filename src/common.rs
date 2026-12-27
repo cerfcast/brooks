@@ -18,7 +18,17 @@
 use std::fmt::Debug;
 use std::fmt::Display;
 
-pub trait Location: Display + Debug {}
+pub trait ClonableLocation {
+    fn trait_clone(&self) -> Box<dyn Location>;
+}
+
+pub trait Location: Display + Debug + ClonableLocation {}
+
+impl Clone for Box<dyn Location> {
+    fn clone(&self) -> Self {
+        self.trait_clone()
+    }
+}
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TextLocation {
@@ -26,6 +36,11 @@ pub struct TextLocation {
     pub extent: usize,
 }
 
+impl ClonableLocation for TextLocation {
+    fn trait_clone(&self) -> Box<dyn Location> {
+        Box::new(self.clone())
+    }
+}
 impl Location for TextLocation {}
 
 impl Display for TextLocation {

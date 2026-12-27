@@ -20,7 +20,7 @@
 use std::fmt::{Debug, Display};
 use std::marker::PhantomData;
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum OperandTypedValue<L: Layout> {
     Integer(i64),
     StringRef(L::MemoryReference),
@@ -35,7 +35,7 @@ impl<L: Layout> Display for OperandTypedValue<L> {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Operand<L: Layout> {
     pub value: OperandTypedValue<L>,
 }
@@ -46,7 +46,7 @@ impl<L: Layout> Display for Operand<L> {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum Operator {
     Push,
     IntegerAdd,
@@ -61,7 +61,7 @@ impl Display for Operator {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Instruction<L: Layout> {
     pub opcode: Operator,
     pub operand: Option<Operand<L>>,
@@ -76,13 +76,13 @@ impl<L: Layout> Display for Instruction<L> {
     }
 }
 
-pub trait Abi: Debug {}
+pub trait Abi: Debug + Default + Clone {}
 
-pub trait Layout: Debug {
-    type MemoryReference: Debug + Display;
+pub trait Layout: Debug + Default + Clone {
+    type MemoryReference: Debug + Display + Clone;
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Program<A: Abi, L: Layout> {
     _a: PhantomData<A>,
     _l: PhantomData<L>,
@@ -91,9 +91,10 @@ pub struct Program<A: Abi, L: Layout> {
 
 impl<A: Abi, L: Layout> Program<A, L> {
     #[allow(clippy::should_implement_trait)]
-    pub fn add(mut self, insn: Instruction<L>) -> Self {
-        self.ops.push(insn);
-        self
+    pub fn add(&self, insn: Instruction<L>) -> Self {
+        let mut s = self.clone();
+        s.ops.push(insn);
+        s
     }
 }
 
@@ -109,8 +110,11 @@ impl<A: Abi, L: Layout> Default for Program<A, L> {
 
 impl<A: Abi, L: Layout> Display for Program<A, L> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        for insn in &self.ops {
-            writeln!(f, "{insn}")?;
+        for (idx, insn) in self.ops.iter().enumerate() {
+            if idx != 0 {
+                writeln!(f)?;
+            }
+            write!(f, "{insn}")?;
         }
 
         Ok(())

@@ -30,7 +30,7 @@ use crate::{
     logging::{LogLevel::Debug, LogMsgs},
     mel::{
         self, MEL_USER_SET_VARIABLE_STRUCT_NAME,
-        interpreter::{interpret::MelInterpContext, values::Value},
+        interpreter::values::Value,
         types::{Struct, Type},
     },
     processing::interpret::{InterpretationResult, Interpreter},
@@ -53,7 +53,7 @@ impl
         (imdi::ResultValue, MetadataInformationResultElements),
         Error,
     > {
-        let lmsgs = LogMsgs::new(Debug);
+        let mut lmsgs = LogMsgs::new(Debug);
 
         // First, try to get the var struct from the scope.
         let var = input
@@ -73,23 +73,11 @@ impl
         };
 
         if let Some(expression) = &self.value.aug.expression {
-            let result = mel::interpreter::interpret(
-                expression,
-                MelInterpContext {
-                    val: None,
-                    scopes: input.scopes.clone(),
-                    log: lmsgs,
-                },
-            )
-            .map_err(|e| Error::RuntimeError(Box::new(e)))?;
+            let result = mel::interpreter::interpret(expression, &input.scopes.clone(), &mut lmsgs)
+                .map_err(|e| Error::RuntimeError(Box::new(e)))?;
 
-            var.insert_field(
-                &self.value.variable_name,
-                result.val.ok_or(Error::RuntimeError(
-                    "Missing value after successful interpretation of Mel expression".into(),
-                ))?,
-            )
-            .map_err(|e| Error::RuntimeError(e))?;
+            var.insert_field(&self.value.variable_name, result)
+                .map_err(|e| Error::RuntimeError(e))?;
 
             let output = input
                 .with_new_value_in_scope(MEL_USER_SET_VARIABLE_STRUCT_NAME, Value::Struct(var));

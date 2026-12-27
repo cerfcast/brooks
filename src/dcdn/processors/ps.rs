@@ -48,7 +48,6 @@ use crate::mel::interpreter::error::{
     InterpAssertion as MelInterpAssertion, InterpError as MelInterpError,
     InterpLocatableError as MelInterpLocatableError,
 };
-use crate::mel::interpreter::interpret::MelInterpContext;
 use crate::mel::interpreter::values::Value;
 use crate::mel::types::Type;
 use crate::processing::interpret::{self, Interpreter};
@@ -156,32 +155,20 @@ impl PsInterpreter {
         expr: &Expr<Analyzed>,
         expected: Type,
     ) -> Result<Value, PsInterpretError> {
-        let expr_context = MelInterpContext {
-            val: None,
-            scopes: mel_scopes,
-            log: LogMsgs::new(crate::logging::LogLevel::Trace),
-        };
-
-        let result_ctxt = mel::interpreter::interpret(expr, expr_context)
+        let mut logs = LogMsgs::default();
+        let result_val = mel::interpreter::interpret(expr, &mel_scopes, &mut logs)
             .map_err(PsInterpretError::MelInterpreterError)?;
 
-        let result_val = result_ctxt
-            .val
-            .as_ref()
-            .ok_or(PsInterpretError::AssertionFailure(
-                PsInterpretAssertionFailures::MissingInterpreterExpressionValue,
-            ))?;
-
-        if expected == result_val.into() {
+        if expected == (&result_val).into() {
             Ok(result_val.clone())
         } else {
             Err(PsInterpretError::MelInterpreterError(
                 MelInterpLocatableError {
                     error: MelInterpError::Assertion(
-                        MelInterpAssertion::TypeMismatch(expected, result_val.into()).into(),
+                        MelInterpAssertion::TypeMismatch(expected, (&result_val).into()).into(),
                     )
                     .into(),
-                    context: result_ctxt,
+                    logs,
                     location: expr.location().clone(),
                 }
                 .into(),

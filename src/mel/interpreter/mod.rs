@@ -25,16 +25,37 @@ pub mod values;
 #[cfg(test)]
 pub mod tests;
 
-use crate::mel::{
-    analysis::Analyzed,
-    ast::{AstVisitorDriver, Expr},
-    interpreter::interpret::{MelInterp, MelInterpContext, MelInterpResult},
+use crate::{
+    environment::scope::Scopes,
+    logging::LogMsgs,
+    mel::{
+        analysis::Analyzed,
+        ast::{AstVisitorDriver, Expr},
+        interpreter::{
+            error::InterpLocatableError,
+            interpret::{MelInterp, MelInterpContext},
+            values::Value,
+        },
+    },
 };
 
 /// Interpret analyzed MEL expression
-pub fn interpret(expr: &Expr<Analyzed>, context: MelInterpContext) -> MelInterpResult {
+pub fn interpret(
+    expr: &Expr<Analyzed>,
+    scopes: &Scopes<Value>,
+    logs: &mut LogMsgs,
+) -> Result<Value, Box<InterpLocatableError>> {
     let driver = AstVisitorDriver {};
-    let visitor = MelInterp {};
+    let mut visitor = MelInterp {
+        context: MelInterpContext {
+            scopes: scopes.clone(),
+            log: LogMsgs::default(),
+        },
+    };
 
-    driver.visit(expr, &visitor, context)
+    let result = driver.visit(expr, &mut visitor)?;
+
+    *logs = visitor.context.log;
+
+    Ok(result)
 }

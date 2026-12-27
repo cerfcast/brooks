@@ -20,6 +20,7 @@
 use std::fmt::{Debug, Display};
 
 use crate::logging::LogMsgs;
+use crate::mel::optimize::CompiledConstant;
 use crate::{
     common::TextLocation,
     mel::{
@@ -31,8 +32,8 @@ use crate::{
 use crate::mel::{
     analysis::Analyzed,
     ast::{
-        self, Argument, ArgumentList, AstVisitor, AstVisitorDriver, AstVisitorResult, BinaryExpr,
-        FunctionCall, Identifier, NumberLiteral, TernaryExpr,
+        self, AstVisitor, AstVisitorDriver, AstVisitorResult, BinaryExpr, FunctionCall, Identifier,
+        TernaryExpr,
     },
 };
 
@@ -49,13 +50,16 @@ impl std::error::Error for AssembleError {}
 
 type AssembleResult<A, L> = Result<ISAContext<A, L>, Box<AssembleError>>;
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 struct ISAContext<A: Abi, L: Layout> {
     pub program: Program<A, L>,
     pub log: LogMsgs,
 }
 
-struct Assembler {}
+#[derive(Debug, Default)]
+struct Assembler<A: Abi, L: Layout> {
+    pub context: ISAContext<A, L>,
+}
 
 macro_rules! _use_log {
     ($context:ident, $logx:expr) => {
@@ -68,56 +72,34 @@ macro_rules! _use_log {
     };
 }
 
-impl<A: Abi, L: Layout> AstVisitor<ISAContext<A, L>, Analyzed, Box<AssembleError>> for Assembler {
+impl<A: Abi, L: Layout> AstVisitor<(), Analyzed, Box<AssembleError>> for Assembler<A, L> {
     fn visit_function_call(
-        &self,
+        &mut self,
         _ast: &FunctionCall<Analyzed>,
-        _context: ISAContext<A, L>,
         _driver: &AstVisitorDriver,
-    ) -> AstVisitorResult<ISAContext<A, L>, Box<AssembleError>> {
+    ) -> AstVisitorResult<(), Box<AssembleError>> {
         todo!()
     }
 
     fn visit_identifier(
-        &self,
+        &mut self,
         _ast: &Identifier<Analyzed>,
-        _context: ISAContext<A, L>,
         _driver: &AstVisitorDriver,
-    ) -> AstVisitorResult<ISAContext<A, L>, Box<AssembleError>> {
-        todo!()
-    }
-
-    fn visit_argument_list(
-        &self,
-        _ast: &ArgumentList<Analyzed>,
-        _context: ISAContext<A, L>,
-        _driver: &AstVisitorDriver,
-    ) -> AstVisitorResult<ISAContext<A, L>, Box<AssembleError>> {
-        todo!()
-    }
-
-    fn visit_argument(
-        &self,
-        _ast: &Argument<Analyzed>,
-        _context: ISAContext<A, L>,
-        _driver: &AstVisitorDriver,
-    ) -> AstVisitorResult<ISAContext<A, L>, Box<AssembleError>> {
+    ) -> AstVisitorResult<(), Box<AssembleError>> {
         todo!()
     }
 
     fn visit_binary_expr(
-        &self,
+        &mut self,
         ast: &BinaryExpr<Analyzed>,
-        context: ISAContext<A, L>,
         driver: &AstVisitorDriver,
-    ) -> AstVisitorResult<ISAContext<A, L>, Box<AssembleError>> {
-        let context = driver.visit(&ast.left, self, context)?;
-        let context = driver.visit(&ast.right, self, context)?;
+    ) -> AstVisitorResult<(), Box<AssembleError>> {
+        driver.visit(&ast.left, self)?;
+        driver.visit(&ast.right, self)?;
 
-        let program = context.program;
-        let program = match &ast.op {
+        self.context.program = match &ast.op {
             BinaryInfixOperator::Math(math_operator) => match math_operator {
-                ast::MathOperator::Plus => program.add(Instruction::<L> {
+                ast::MathOperator::Plus => self.context.program.add(Instruction::<L> {
                     opcode: Operator::IntegerAdd,
                     operand: None,
                 }),
@@ -129,61 +111,49 @@ impl<A: Abi, L: Layout> AstVisitor<ISAContext<A, L>, Analyzed, Box<AssembleError
             _ => todo!(),
         };
 
-        Ok(ISAContext {
-            program,
-            log: context.log,
-        })
+        Ok(())
     }
 
-    fn visit_literal(
-        &self,
-        ast: (&ast::Literal, &TextLocation, &Analyzed),
-        context: ISAContext<A, L>,
+    fn visit_constant(
+        &mut self,
+        ast: (&CompiledConstant, &TextLocation, &Analyzed),
         _driver: &AstVisitorDriver,
-    ) -> AstVisitorResult<ISAContext<A, L>, Box<AssembleError>> {
-        let ast_literal = &ast.0;
+    ) -> AstVisitorResult<(), Box<AssembleError>> {
+        let constant = &ast.0;
 
-        let mut program = context.program;
-        program = match ast_literal {
-            ast::Literal::Number(NumberLiteral { literal }) => program.add(Instruction::<L> {
+        self.context.program = match constant {
+            CompiledConstant::Integer(i) => self.context.program.add(Instruction::<L> {
                 opcode: Operator::Push,
                 operand: Some(Operand::<L> {
-                    value: OperandTypedValue::Integer(*literal),
+                    value: OperandTypedValue::Integer(*i),
                 }),
             }),
             _ => todo!(),
         };
-
-        Ok(ISAContext {
-            program,
-            log: context.log,
-        })
+        Ok(())
     }
 
     fn visit_ternary_expr(
-        &self,
+        &mut self,
         _ast: &TernaryExpr<Analyzed>,
-        _context: ISAContext<A, L>,
         _driver: &AstVisitorDriver,
-    ) -> AstVisitorResult<ISAContext<A, L>, Box<AssembleError>> {
+    ) -> AstVisitorResult<(), Box<AssembleError>> {
         todo!()
     }
 
     fn visit_member_access_expr(
-        &self,
+        &mut self,
         _ast: &ast::MemberAccessExpression<Analyzed>,
-        _context: ISAContext<A, L>,
         _driver: &AstVisitorDriver,
-    ) -> AstVisitorResult<ISAContext<A, L>, Box<AssembleError>> {
+    ) -> AstVisitorResult<(), Box<AssembleError>> {
         todo!()
     }
 
     fn visit_prefix_expr(
-        &self,
+        &mut self,
         _ast: &ast::PrefixExpr<Analyzed>,
-        _context: ISAContext<A, L>,
         _driver: &AstVisitorDriver,
-    ) -> AstVisitorResult<ISAContext<A, L>, Box<AssembleError>> {
+    ) -> AstVisitorResult<(), Box<AssembleError>> {
         todo!()
     }
 }
@@ -192,19 +162,10 @@ impl<A: Abi, L: Layout> Program<A, L> {
     /// TODO
     pub fn assemble(value: Expr<Analyzed>) -> Result<Self, AssembleError> {
         let driver = AstVisitorDriver {};
-        let assembler = Assembler {};
+        let mut assembler = Assembler::default();
 
-        let result = driver
-            .visit(
-                &value,
-                &assembler,
-                ISAContext {
-                    program: Program::<A, L>::default(),
-                    log: LogMsgs::default(),
-                },
-            )
-            .map_err(|e| *e)?;
+        driver.visit(&value, &mut assembler).map_err(|e| *e)?;
 
-        Ok(result.program)
+        Ok(assembler.context.program)
     }
 }

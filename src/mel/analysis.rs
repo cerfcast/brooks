@@ -27,26 +27,20 @@ use crate::{
     environment::scope::Scopes,
     mel::{
         ast::{ComparisonOperator::NIP, PrefixExpr, PrefixOperator},
-        error::{AnalysisAssertions, AnalysisError, AnalysisLocatableError},
+        error::{AnalysisError, AnalysisLocatableError},
         optimize::{CompiledConstant, MelOptimizer},
-        types::{
-            ArgumentTypeList, BuiltinFunctionCallArgsTypeCheckerError,
-            BuiltinFunctionCallArgsTypeCheckerGenerator,
-        },
+        types::{ArgumentTypeList, BuiltinFunctionCallArgsTypeCheckerError},
     },
 };
 
 use crate::mel::{
-    analysis::AnalysisAssertions::{
-        ContextMissingExpr, ContextMissingParams, ContextWrongExprType,
-    },
     ast::{
         self, Argument, ArgumentList, AstVisitor, AstVisitorDriver, AstVisitorResult, BinaryExpr,
         BinaryInfixOperator,
         ComparisonOperator::{IP, Re},
         Expr, FunctionCall, Identifier, MemberAccessExpression, TernaryExpr,
     },
-    error::AnalysisError::{AssertionFailure, InvalidType, Mismatch, UnknownIdentifier},
+    error::AnalysisError::{InvalidType, Mismatch, UnknownIdentifier},
     types::{
         self,
         Type::{self, Struct},
@@ -79,18 +73,17 @@ impl Display for BuiltinFunctionCallArgsStaticAnalyzerError {
     }
 }
 
-/// What is required do statically analyze the arguments to a call of a MEL builtin function.
+/// What is required to statically analyze the arguments to a call of a MEL builtin function.
 pub trait BuiltinFunctionCallArgsStaticAnalyzer {
     fn analyze(
         &self,
-        args: &[Argument<()>],
-    ) -> Result<Vec<Argument<()>>, BuiltinFunctionCallArgsStaticAnalyzerError>;
+        args: &[Argument<Analyzed>],
+    ) -> Result<Vec<Argument<Analyzed>>, BuiltinFunctionCallArgsStaticAnalyzerError>;
 }
 
 #[derive(Debug, Clone)]
 pub struct Analyzed {
     pub tipe: Type,
-    pub constant: Option<CompiledConstant>,
 }
 
 impl Expr<Analyzed> {
@@ -104,23 +97,8 @@ impl Expr<Analyzed> {
             Expr::ArgumentList(argument_list) => argument_list.aug.tipe.clone(),
             Expr::Argument(argument) => argument.aug.tipe.clone(),
             Expr::MemberAccess(member) => member.aug.tipe.clone(),
-            Expr::Literal(_, _, aug) => aug.tipe.clone(),
+            Expr::Constant(_, _, aug) => aug.tipe.clone(),
         }
-    }
-
-    pub fn constant(&self) -> Option<CompiledConstant> {
-        let analyzed = match self {
-            Expr::FunctionCall(function_call) => &function_call.aug,
-            Expr::BinaryExpr(binary_expr) => &binary_expr.aug,
-            Expr::PrefixExpr(prefix_expr) => &prefix_expr.aug,
-            Expr::TernaryExpr(ternary_expr) => &ternary_expr.aug,
-            Expr::Identifier(identifier) => &identifier.aug,
-            Expr::ArgumentList(argument_list) => &argument_list.aug,
-            Expr::Argument(argument) => &argument.aug,
-            Expr::MemberAccess(member) => &member.aug,
-            Expr::Literal(_, _, aug) => aug,
-        };
-        analyzed.constant.clone()
     }
 }
 
@@ -135,82 +113,23 @@ impl<A: Clone + Debug> Display for Expr<A> {
             Expr::ArgumentList(_) => write!(f, "ArgumentList"),
             Expr::Argument(_) => write!(f, "Argument"),
             Expr::MemberAccess(_) => write!(f, "MemberAccess"),
-            Expr::Literal(_, _, _) => write!(f, "Literal"),
+            Expr::Constant(_, _, _) => write!(f, "Constant"),
         }
     }
 }
 
-#[derive(Debug, Clone, Default)]
-pub struct MelAnalysisContext {
-    pub expr: Option<Expr<Analyzed>>,
-    pub ptcg: Option<BuiltinFunctionCallArgsTypeCheckerGenerator>,
-    pub psag: Option<BuiltinFunctionCallArgsStaticAnalyzerGenerator>,
-    pub scopes: Scopes<Type>,
+#[derive(Default)]
+pub struct MelTypeChecker {
+    pub tys: Scopes<Type>,
 }
 
-impl MelAnalysisContext {
-    pub fn update_expr(&self, new: Expr<Analyzed>) -> Self {
-        MelAnalysisContext {
-            expr: Some(new),
-            ptcg: self.ptcg,
-            psag: self.psag,
-            scopes: self.scopes.clone(),
-        }
-    }
-    pub fn update_scopes(&self, new: &Scopes<Type>) -> Self {
-        MelAnalysisContext {
-            expr: self.expr.clone(),
-            ptcg: self.ptcg,
-            psag: self.psag,
-            scopes: new.clone(),
-        }
-    }
-    pub fn update_param_type_checker_generator(
-        &self,
-        ptcg: BuiltinFunctionCallArgsTypeCheckerGenerator,
-    ) -> Self {
-        MelAnalysisContext {
-            expr: self.expr.clone(),
-            ptcg: Some(ptcg),
-            psag: self.psag,
-            scopes: self.scopes.clone(),
-        }
-    }
-    pub fn update_param_static_analyzer_generator(
-        &self,
-        psag: BuiltinFunctionCallArgsStaticAnalyzerGenerator,
-    ) -> Self {
-        MelAnalysisContext {
-            expr: self.expr.clone(),
-            ptcg: self.ptcg,
-            psag: Some(psag),
-            scopes: self.scopes.clone(),
-        }
-    }
-}
-
-pub struct MelTypeChecker {}
-
-impl AstVisitor<MelAnalysisContext, (), AnalysisLocatableError> for MelTypeChecker {
+impl AstVisitor<Expr<Analyzed>, (), AnalysisLocatableError> for MelTypeChecker {
     fn visit_function_call(
-        &self,
+        &mut self,
         ast: &FunctionCall<()>,
-        context: MelAnalysisContext,
         driver: &AstVisitorDriver,
-    ) -> AstVisitorResult<MelAnalysisContext, AnalysisLocatableError> {
-        let callee = driver.visit(&ast.callee, self, context.clone())?;
-
-        let callee = if let Some(callee) = callee.expr {
-            callee
-        } else {
-            return Err(AnalysisLocatableError {
-                error: AssertionFailure(AnalysisAssertions::ContextMissingExpr(
-                    "visit_function_call".to_string(),
-                ))
-                .into(),
-                location: ast.location.clone(),
-            });
-        };
+    ) -> AstVisitorResult<Expr<Analyzed>, AnalysisLocatableError> {
+        let callee = driver.visit(&ast.callee, self)?;
 
         let fn_params = match callee.tipe() {
             Type::Function(
@@ -229,125 +148,24 @@ impl AstVisitor<MelAnalysisContext, (), AnalysisLocatableError> for MelTypeCheck
             _ => unreachable!(), // TODO: Check whether this scenario is _really_ unreachable.
         };
 
-        let context_with_params = context
-            .update_param_type_checker_generator(fn_params.1)
-            .update_param_static_analyzer_generator(fn_params.2);
-        let args = self.visit_argument_list(&ast.arguments, context_with_params, driver)?;
-        let args = match args.expr.unwrap() {
-            Expr::ArgumentList(argument_list) => Ok(argument_list),
-            e => Err(AssertionFailure(ContextWrongExprType(
-                "ArgumentList".to_string(),
-                e.to_string(),
-                "visit_function_call".to_string(),
-            ))
-            .into()),
-        }
-        .map_err(|e| AnalysisLocatableError {
-            error: e,
-            location: ast.location.clone(),
-        })?;
+        let mut args: Vec<Argument<Analyzed>> = vec![];
 
-        Ok(
-            context.update_expr(Expr::FunctionCall(Arc::new(FunctionCall {
-                callee: callee.clone(),
-                location: ast.location.clone(),
-                arguments: (*args).clone(),
+        for arg in &ast.arguments.arguments {
+            let analyzed_arg = driver.visit(&arg.expr, self)?;
+            args.push(Argument {
+                expr: analyzed_arg.clone(),
                 aug: Analyzed {
-                    tipe: fn_params.0.clone(),
-                    constant: None,
+                    tipe: analyzed_arg.tipe(),
                 },
-            }))),
-        )
-    }
-
-    fn visit_identifier(
-        &self,
-        ast: &Identifier<()>,
-        context: MelAnalysisContext,
-        _driver: &AstVisitorDriver,
-    ) -> AstVisitorResult<MelAnalysisContext, AnalysisLocatableError> {
-        let found_id = context
-            .scopes
-            .lookup(&ast.identifier)
-            .ok_or(AnalysisLocatableError {
-                error: UnknownIdentifier(ast.identifier.clone()).into(),
-                location: ast.location.clone(),
-            })?;
-
-        Ok(context.update_expr(Expr::Identifier(Arc::new(Identifier {
-            identifier: ast.identifier.clone(),
-            location: ast.location.clone(),
-            aug: Analyzed {
-                tipe: found_id,
-                constant: None,
-            },
-        }))))
-    }
-
-    fn visit_argument_list(
-        &self,
-        ast: &ArgumentList<()>,
-        context: MelAnalysisContext,
-        driver: &AstVisitorDriver,
-    ) -> AstVisitorResult<MelAnalysisContext, AnalysisLocatableError> {
-        let ptcg = context.ptcg.ok_or(AnalysisLocatableError {
-            error: AssertionFailure(ContextMissingParams).into(),
-            location: ast.location.clone(),
-        })?;
-
-        let psag = context.psag.ok_or(AnalysisLocatableError {
-            error: AssertionFailure(ContextMissingParams).into(),
-            location: ast.location.clone(),
-        })?;
-
-        let ptc = ptcg();
-        let psa = psag();
-
-        let mut analyzed_args: Vec<Argument<Analyzed>> = vec![];
-
-        let unanalyzed_args = if let Some(static_analyzer) = psa {
-            static_analyzer
-                .analyze(&ast.arguments)
-                .map_err(|e| AnalysisLocatableError {
-                    error: AnalysisError::Static(e).into(),
-                    location: ast.location.clone(),
-                })?
-        } else {
-            ast.arguments.clone()
-        };
-
-        for arg in &unanalyzed_args {
-            let arg = self
-                .visit_argument(arg, context.clone(), driver)?
-                .expr
-                .ok_or(AnalysisLocatableError {
-                    error: AnalysisError::AssertionFailure(ContextMissingExpr(
-                        "visit_argument_list".into(),
-                    ))
-                    .into(),
-                    location: arg.location.clone(),
-                })?;
-            let arg = match arg {
-                Expr::Argument(argument) => Ok(argument),
-                e => Err(AssertionFailure(ContextWrongExprType(
-                    "Argument".to_string(),
-                    e.to_string(),
-                    "visit_argument_list".to_string(),
-                ))),
-            }
-            .map_err(|e| AnalysisLocatableError {
-                error: e.into(),
-                location: ast.location.clone(),
-            })?;
-            analyzed_args.push((*arg).clone());
+                location: arg.location.clone(),
+            });
         }
+
+        let ptc = fn_params.1();
+        let psa = fn_params.2();
 
         ptc.check(ArgumentTypeList {
-            args: analyzed_args
-                .clone()
-                .iter()
-                .map(|a| a.expr.tipe())
-                .collect(),
+            args: args.clone().iter().map(|a| a.expr.tipe()).collect(),
         })
         .map_err(|e| {
             let error = match e {
@@ -363,79 +181,66 @@ impl AstVisitor<MelAnalysisContext, (), AnalysisLocatableError> for MelTypeCheck
             };
             AnalysisLocatableError {
                 error: error.into(),
-                location: ast.location.clone(),
+                location: ast.arguments.location.clone(),
             }
         })?;
 
-        Ok(
-            context.update_expr(Expr::ArgumentList(Arc::new(ArgumentList {
-                arguments: analyzed_args,
-                location: ast.location.clone(),
+        let args = if let Some(psa) = psa {
+            psa.analyze(&args)
+                .map_err(AnalysisError::Static)
+                .map_err(|e| AnalysisLocatableError {
+                    error: e.into(),
+                    location: ast.arguments.location.clone(),
+                })?
+        } else {
+            args
+        };
+
+        let argument_tl = types::Tuple {
+            params: args.clone().iter().map(|a| a.expr.tipe()).collect(),
+        };
+
+        Ok(Expr::FunctionCall(Arc::new(FunctionCall {
+            callee,
+            arguments: ArgumentList {
+                arguments: args,
                 aug: Analyzed {
-                    // TODO: Convert the analyzed arguments into a tuple.
-                    tipe: Type::Nil,
-                    constant: None,
+                    tipe: Type::Tuple(argument_tl),
                 },
-            }))),
-        )
+                location: ast.location.clone(),
+            },
+            aug: Analyzed { tipe: fn_params.0 },
+            location: ast.location.clone(),
+        })))
     }
 
-    fn visit_argument(
-        &self,
-        ast: &Argument<()>,
-        context: MelAnalysisContext,
-        driver: &AstVisitorDriver,
-    ) -> AstVisitorResult<MelAnalysisContext, AnalysisLocatableError> {
-        let arg =
-            driver
-                .visit(&ast.expr, self, context.clone())?
-                .expr
-                .ok_or(AnalysisLocatableError {
-                    error: AnalysisError::AssertionFailure(ContextMissingExpr(
-                        "visit_argument".into(),
-                    ))
-                    .into(),
-                    location: ast.location.clone(),
-                })?;
+    fn visit_identifier(
+        &mut self,
+        ast: &Identifier<()>,
+        _driver: &AstVisitorDriver,
+    ) -> AstVisitorResult<Expr<Analyzed>, AnalysisLocatableError> {
+        let found_id = self
+            .tys
+            .lookup(&ast.identifier)
+            .ok_or(AnalysisLocatableError {
+                error: UnknownIdentifier(ast.identifier.clone()).into(),
+                location: ast.location.clone(),
+            })?;
 
-        let arg_type = arg.tipe();
-        Ok(context.update_expr(Expr::Argument(Arc::new(Argument {
-            expr: arg,
+        Ok(Expr::Identifier(Arc::new(Identifier {
+            identifier: ast.identifier.clone(),
             location: ast.location.clone(),
-            aug: Analyzed {
-                tipe: arg_type,
-                constant: None,
-            },
-        }))))
+            aug: Analyzed { tipe: found_id },
+        })))
     }
 
     fn visit_binary_expr(
-        &self,
+        &mut self,
         ast: &BinaryExpr<()>,
-        context: MelAnalysisContext,
         driver: &AstVisitorDriver,
-    ) -> AstVisitorResult<MelAnalysisContext, AnalysisLocatableError> {
-        let left =
-            driver
-                .visit(&ast.left, self, context.clone())?
-                .expr
-                .ok_or(AnalysisLocatableError {
-                    error: AnalysisError::AssertionFailure(ContextMissingExpr(
-                        "visit_binary_expr".into(),
-                    ))
-                    .into(),
-                    location: ast.left.location(),
-                })?;
-        let right = driver
-            .visit(&ast.right, self, context.clone())?
-            .expr
-            .ok_or(AnalysisLocatableError {
-                error: AnalysisError::AssertionFailure(ContextMissingExpr(
-                    "visit_binary_expr".into(),
-                ))
-                .into(),
-                location: ast.right.location(),
-            })?;
+    ) -> AstVisitorResult<Expr<Analyzed>, AnalysisLocatableError> {
+        let left = driver.visit(&ast.left, self)?;
+        let right = driver.visit(&ast.right, self)?;
 
         let left_type = left.tipe();
         let right_type = right.tipe();
@@ -460,16 +265,6 @@ impl AstVisitor<MelAnalysisContext, (), AnalysisLocatableError> for MelTypeCheck
                 }
             }
             BinaryInfixOperator::Concat(_) => (vec![Type::String], Type::String),
-            BinaryInfixOperator::MemberAccess(e) => {
-                return Err(AnalysisLocatableError {
-                    error: AnalysisError::AssertionFailure(AnalysisAssertions::InvalidOperator(
-                        e.to_string(),
-                        "visit_binary_expr".to_string(),
-                    ))
-                    .into(),
-                    location: ast.right.location(),
-                });
-            }
         };
         if !valid_types.contains(&left_type) {
             return Err(AnalysisLocatableError {
@@ -498,16 +293,13 @@ impl AstVisitor<MelAnalysisContext, (), AnalysisLocatableError> for MelTypeCheck
                     location: right.location(),
                 });
             }
-            return Ok(context.update_expr(Expr::BinaryExpr(Arc::new(BinaryExpr {
+            return Ok(Expr::BinaryExpr(Arc::new(BinaryExpr {
                 left,
                 right,
                 op: ast.op.clone(),
                 location: ast.location.clone(),
-                aug: Analyzed {
-                    tipe: result_type,
-                    constant: None,
-                },
-            }))));
+                aug: Analyzed { tipe: result_type },
+            })));
         }
 
         // Otherwise, the types just need to be equal!
@@ -518,117 +310,39 @@ impl AstVisitor<MelAnalysisContext, (), AnalysisLocatableError> for MelTypeCheck
             });
         }
 
-        Ok(context.update_expr(Expr::BinaryExpr(Arc::new(BinaryExpr {
+        Ok(Expr::BinaryExpr(Arc::new(BinaryExpr {
             left,
             right,
             op: ast.op.clone(),
             location: ast.location.clone(),
-            aug: Analyzed {
-                tipe: result_type,
-                constant: None,
-            },
-        }))))
+            aug: Analyzed { tipe: result_type },
+        })))
     }
 
-    fn visit_literal(
-        &self,
-        ast: (&ast::Literal, &TextLocation, &()),
-        context: MelAnalysisContext,
+    fn visit_constant(
+        &mut self,
+        ast: (&CompiledConstant, &TextLocation, &()),
         _driver: &AstVisitorDriver,
-    ) -> AstVisitorResult<MelAnalysisContext, AnalysisLocatableError> {
-        match ast {
-            (b @ ast::Literal::Boolean(_), location, _) => Ok(context.update_expr(Expr::Literal(
-                b.clone(),
-                location.clone(),
-                Analyzed {
-                    tipe: Type::Boolean,
-                    constant: None,
-                },
-            ))),
-            (n @ ast::Literal::Number(_), location, _) => Ok(context.update_expr(Expr::Literal(
-                n.clone(),
-                location.clone(),
-                Analyzed {
-                    tipe: Type::Integer,
-                    constant: None,
-                },
-            ))),
-            (n @ ast::Literal::Real(_), location, _) => Ok(context.update_expr(Expr::Literal(
-                n.clone(),
-                location.clone(),
-                Analyzed {
-                    tipe: Type::Real,
-                    constant: None,
-                },
-            ))),
-            (s @ ast::Literal::String(_), location, _) => Ok(context.update_expr(Expr::Literal(
-                s.clone(),
-                location.clone(),
-                Analyzed {
-                    tipe: Type::String,
-                    constant: None,
-                },
-            ))),
-            (r @ ast::Literal::Regex(_), location, _) => Ok(context.update_expr(Expr::Literal(
-                r.clone(),
-                location.clone(),
-                Analyzed {
-                    tipe: Type::Regex,
-                    constant: None,
-                },
-            ))),
-            (ip @ ast::Literal::IPAddress(_), location, _) => {
-                Ok(context.update_expr(Expr::Literal(
-                    ip.clone(),
-                    location.clone(),
-                    Analyzed {
-                        tipe: Type::IPAddress,
-                        constant: None,
-                    },
-                )))
-            }
-        }
+    ) -> AstVisitorResult<Expr<Analyzed>, AnalysisLocatableError> {
+        let constant = ast.0.clone();
+        let location = ast.1.clone();
+        Ok(Expr::Constant(
+            constant.clone(),
+            location,
+            Analyzed {
+                tipe: constant.into(),
+            },
+        ))
     }
 
     fn visit_ternary_expr(
-        &self,
+        &mut self,
         ast: &TernaryExpr<()>,
-        context: MelAnalysisContext,
         driver: &AstVisitorDriver,
-    ) -> AstVisitorResult<MelAnalysisContext, AnalysisLocatableError> {
-        let condition = driver
-            .visit(&ast.condition, self, context.clone())?
-            .expr
-            .ok_or(AnalysisLocatableError {
-                error: AnalysisError::AssertionFailure(ContextMissingExpr(
-                    "visit_ternary_expr".into(),
-                ))
-                .into(),
-                location: ast.condition.location(),
-            })?;
-        let yes =
-            driver
-                .visit(&ast.yes, self, context.clone())?
-                .expr
-                .ok_or(AnalysisLocatableError {
-                    error: AnalysisError::AssertionFailure(ContextMissingExpr(
-                        "visit_ternary_expr".into(),
-                    ))
-                    .into(),
-                    location: ast.yes.location(),
-                })?;
-
-        let no =
-            driver
-                .visit(&ast.no, self, context.clone())?
-                .expr
-                .ok_or(AnalysisLocatableError {
-                    error: AnalysisError::AssertionFailure(ContextMissingExpr(
-                        "visit_ternary_expr".into(),
-                    ))
-                    .into(),
-                    location: ast.no.location(),
-                })?;
+    ) -> AstVisitorResult<Expr<Analyzed>, AnalysisLocatableError> {
+        let condition = driver.visit(&ast.condition, self)?;
+        let yes = driver.visit(&ast.yes, self)?;
+        let no = driver.visit(&ast.no, self)?;
 
         let condition_type = condition.tipe();
         let yes_type = yes.tipe();
@@ -648,36 +362,21 @@ impl AstVisitor<MelAnalysisContext, (), AnalysisLocatableError> for MelTypeCheck
             });
         }
 
-        Ok(context.update_expr(Expr::TernaryExpr(Arc::new(TernaryExpr {
+        Ok(Expr::TernaryExpr(Arc::new(TernaryExpr {
             condition,
             yes,
             no,
             location: ast.location.clone(),
-            aug: Analyzed {
-                tipe: yes_type,
-                constant: None,
-            },
-        }))))
+            aug: Analyzed { tipe: yes_type },
+        })))
     }
 
     fn visit_member_access_expr(
-        &self,
+        &mut self,
         ast: &ast::MemberAccessExpression<()>,
-        context: MelAnalysisContext,
         driver: &AstVisitorDriver,
-    ) -> AstVisitorResult<MelAnalysisContext, AnalysisLocatableError> {
-        let base =
-            driver
-                .visit(&ast.base, self, context.clone())?
-                .expr
-                .ok_or(AnalysisLocatableError {
-                    error: AnalysisError::AssertionFailure(ContextMissingExpr(
-                        "visit_member_access_expr".into(),
-                    ))
-                    .into(),
-                    location: ast.base.location(),
-                })?;
-
+    ) -> AstVisitorResult<Expr<Analyzed>, AnalysisLocatableError> {
+        let base = driver.visit(&ast.base, self)?;
         let struct_type = match base.tipe() {
             Type::Struct(struct_type) => struct_type,
             t => {
@@ -700,44 +399,27 @@ impl AstVisitor<MelAnalysisContext, (), AnalysisLocatableError> for MelTypeCheck
                     location: ast.base.location(),
                 })?;
 
-        Ok(
-            context.update_expr(Expr::MemberAccess(Arc::new(MemberAccessExpression {
-                base,
-                oper: ast.oper.clone(),
-                member: Identifier {
-                    identifier: ast.member.identifier.clone(),
-                    aug: Analyzed {
-                        tipe: types::Type::Nil,
-                        constant: None,
-                    },
-                    location: ast.location.clone(),
+        Ok(Expr::MemberAccess(Arc::new(MemberAccessExpression {
+            base,
+            oper: ast.oper.clone(),
+            member: Identifier {
+                identifier: ast.member.identifier.clone(),
+                aug: Analyzed {
+                    tipe: types::Type::Nil,
                 },
                 location: ast.location.clone(),
-                aug: Analyzed {
-                    tipe: member_type,
-                    constant: None,
-                },
-            }))),
-        )
+            },
+            location: ast.location.clone(),
+            aug: Analyzed { tipe: member_type },
+        })))
     }
 
     fn visit_prefix_expr(
-        &self,
+        &mut self,
         ast: &ast::PrefixExpr<()>,
-        context: MelAnalysisContext,
         driver: &AstVisitorDriver,
-    ) -> AstVisitorResult<MelAnalysisContext, AnalysisLocatableError> {
-        let right = driver
-            .visit(&ast.right, self, context.clone())?
-            .expr
-            .ok_or(AnalysisLocatableError {
-                error: AnalysisError::AssertionFailure(ContextMissingExpr(
-                    "visit_prefix_expr".into(),
-                ))
-                .into(),
-                location: ast.right.location(),
-            })?;
-
+    ) -> AstVisitorResult<Expr<Analyzed>, AnalysisLocatableError> {
+        let right = driver.visit(&ast.right, self)?;
         let right_type = right.tipe();
 
         let (valid_types, result_type) = match &ast.op {
@@ -750,21 +432,19 @@ impl AstVisitor<MelAnalysisContext, (), AnalysisLocatableError> for MelTypeCheck
             });
         }
 
-        Ok(context.update_expr(Expr::PrefixExpr(Arc::new(PrefixExpr {
+        Ok(Expr::PrefixExpr(Arc::new(PrefixExpr {
             right,
             op: ast.op.clone(),
             location: ast.location.clone(),
-            aug: Analyzed {
-                tipe: result_type,
-                constant: None,
-            },
-        }))))
+            aug: Analyzed { tipe: result_type },
+        })))
     }
 }
 
 #[cfg(test)]
 mod type_check_tests {
     use crate::common::TextLocation;
+    use crate::environment::scope::{Scope, Scopes};
     use crate::mel::MEL_USER_SET_VARIABLE_STRUCT_NAME;
     use crate::mel::analysis::BuiltinFunctionCallArgsStaticAnalyzerError;
     use crate::mel::builtins::{IntegerBuiltin, RealBuiltin, RegexBuiltin, StringBuiltin};
@@ -774,7 +454,7 @@ mod type_check_tests {
         builtin_function_types, minimal_core_variable_types,
     };
     use crate::mel::{
-        analysis::{AnalysisError, Analyzed, MelAnalysisContext, MelTypeChecker},
+        analysis::{AnalysisError, Analyzed, MelTypeChecker},
         ast::{AstVisitorDriver, BinaryExpr, Expr, FunctionCall, Identifier},
         compiler::compile,
         types::{
@@ -792,15 +472,12 @@ mod type_check_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let context = MelAnalysisContext::default();
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
+        let mut visitor = MelTypeChecker::default();
 
-        let result = result.expr.expect("Could not get the analyzed expression");
+        let result = driver.visit(&ast, &mut visitor).expect("Could not analyze");
+
         let aug = match result {
-            Expr::Literal(_, _, c) => c,
+            Expr::Constant(_, _, c) => c,
             _ => todo!(),
         };
 
@@ -808,18 +485,8 @@ mod type_check_tests {
             aug,
             Analyzed {
                 tipe: Type::Integer,
-                constant: None,
             }
         )
-    }
-
-    #[test]
-    fn test_type_check_invalid_regex_expr() {
-        let expr = "\"testing\" ~= /[tsting/";
-
-        let compile_result = compile(expr);
-        let _ =
-            compile_result.expect_err("Could compile expression with invalid regular expression.");
     }
 
     #[test]
@@ -830,11 +497,10 @@ mod type_check_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let mut context = MelAnalysisContext::default();
 
+        let mut tys = Scopes::<Type>::default();
         let b = RegexBuiltin {};
-        context = context.update_scopes(&context.scopes.insert(
+        tys = tys.insert(
             &b.name(),
             Function(
                 b.name(),
@@ -842,13 +508,11 @@ mod type_check_tests {
                 b.args_type_checker(),
                 || None,
             ),
-        ));
+        );
+        let mut visitor = MelTypeChecker { tys: tys.clone() };
 
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
+        let result = driver.visit(&ast, &mut visitor).expect("Could not analyze");
 
-        let result = result.expr.expect("Could not get the analyzed expression");
         let binary_expr = match result {
             Expr::BinaryExpr(binary_expr) => binary_expr,
             _ => todo!(),
@@ -863,7 +527,6 @@ mod type_check_tests {
                 location: _,
                 aug: Analyzed {
                     tipe: Type::Boolean,
-                    constant: _
                 }
             }
         )
@@ -877,11 +540,10 @@ mod type_check_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let mut context = MelAnalysisContext::default();
 
+        let mut tys = Scopes::<Type>::default();
         let b = RegexBuiltin {};
-        context = context.update_scopes(&context.scopes.insert(
+        tys = tys.insert(
             &b.name(),
             Function(
                 b.name(),
@@ -889,10 +551,11 @@ mod type_check_tests {
                 b.args_type_checker(),
                 || None,
             ),
-        ));
+        );
+        let mut visitor = MelTypeChecker { tys: tys.clone() };
 
         let result = driver
-            .visit(&ast, &visitor, context)
+            .visit(&ast, &mut visitor)
             .expect_err("Could analyze expression with type error");
 
         assert_eq!(
@@ -917,11 +580,9 @@ mod type_check_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let mut context = MelAnalysisContext::default();
-
+        let mut tys = Scopes::<Type>::default();
         let b = RegexBuiltin {};
-        context = context.update_scopes(&context.scopes.insert(
+        tys = tys.insert(
             &b.name(),
             Function(
                 b.name(),
@@ -929,10 +590,11 @@ mod type_check_tests {
                 b.args_type_checker(),
                 || None,
             ),
-        ));
+        );
+        let mut visitor = MelTypeChecker { tys: tys.clone() };
 
         let result = driver
-            .visit(&ast, &visitor, context)
+            .visit(&ast, &mut visitor)
             .expect_err("Could analyze expression with type error");
 
         assert_eq!(
@@ -956,11 +618,9 @@ mod type_check_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let mut context = MelAnalysisContext::default();
+        let mut tys = Scopes::<Type>::default();
         let b = RegexBuiltin {};
-
-        context = context.update_scopes(&context.scopes.insert(
+        tys = tys.insert(
             &b.name(),
             Function(
                 b.name(),
@@ -968,11 +628,13 @@ mod type_check_tests {
                 b.args_type_checker(),
                 || None,
             ),
-        ));
+        );
+        let mut visitor = MelTypeChecker { tys: tys.clone() };
 
         let result = driver
-            .visit(&ast, &visitor, context)
+            .visit(&ast, &mut visitor)
             .expect_err("Could analyze expression with type error");
+
         assert_eq!(
             result.location,
             TextLocation {
@@ -994,10 +656,9 @@ mod type_check_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let context = MelAnalysisContext::default();
+        let mut visitor = MelTypeChecker::default();
         let result = driver
-            .visit(&ast, &visitor, context)
+            .visit(&ast, &mut visitor)
             .expect_err("Could analyze expression with type error");
 
         assert_eq!(
@@ -1021,13 +682,9 @@ mod type_check_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let context = MelAnalysisContext::default();
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
+        let mut visitor = MelTypeChecker::default();
+        let result = driver.visit(&ast, &mut visitor).expect("Could not analyze");
 
-        let result = result.expr.expect("Could not get the analyzed expression");
         let binary_expr = match result {
             Expr::BinaryExpr(binary_expr) => binary_expr,
             _ => todo!(),
@@ -1042,7 +699,6 @@ mod type_check_tests {
                 location: _,
                 aug: Analyzed {
                     tipe: Type::Integer,
-                    constant: _
                 }
             }
         )
@@ -1056,10 +712,9 @@ mod type_check_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let context = MelAnalysisContext::default();
+        let mut visitor = MelTypeChecker::default();
         let result = driver
-            .visit(&ast, &visitor, context)
+            .visit(&ast, &mut visitor)
             .expect_err("Could analyze expression with invalid types");
 
         assert_eq!(
@@ -1084,10 +739,9 @@ mod type_check_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let context = MelAnalysisContext::default();
+        let mut visitor = MelTypeChecker::default();
         let result = driver
-            .visit(&ast, &visitor, context)
+            .visit(&ast, &mut visitor)
             .expect_err("Could analyze expression with invalid types");
 
         assert_eq!(
@@ -1112,13 +766,9 @@ mod type_check_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let context = MelAnalysisContext::default();
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
+        let mut visitor = MelTypeChecker::default();
+        let result = driver.visit(&ast, &mut visitor).expect("Could not analyze");
 
-        let result = result.expr.expect("Could not get the analyzed expression");
         let binary_expr = match result {
             Expr::BinaryExpr(binary_expr) => binary_expr,
             _ => todo!(),
@@ -1133,7 +783,6 @@ mod type_check_tests {
                 location: _,
                 aug: Analyzed {
                     tipe: Type::Integer,
-                    constant: _
                 }
             }
         );
@@ -1147,10 +796,9 @@ mod type_check_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let context = MelAnalysisContext::default();
+        let mut visitor = MelTypeChecker::default();
         let result = driver
-            .visit(&ast, &visitor, context)
+            .visit(&ast, &mut visitor)
             .expect_err("Could analyze expression with invalid types");
 
         assert_eq!(
@@ -1175,10 +823,9 @@ mod type_check_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let context = MelAnalysisContext::default();
+        let mut visitor = MelTypeChecker::default();
         let result = driver
-            .visit(&ast, &visitor, context)
+            .visit(&ast, &mut visitor)
             .expect_err("Could analyze expression with missing identifier");
 
         assert_eq!(
@@ -1203,16 +850,12 @@ mod type_check_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let mut context = MelAnalysisContext::default();
+        let mut tys = Scopes::<Type>::default();
+        tys = tys.insert("a", Integer);
+        let mut visitor = MelTypeChecker { tys: tys.clone() };
 
-        context = context.update_scopes(&context.scopes.insert("a", Integer));
+        let result = driver.visit(&ast, &mut visitor).expect("Could not analyze");
 
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze expression with missing identifier");
-
-        let result = result.expr.expect("Could not get the analyzed expression");
         let binary_expr = match result {
             Expr::BinaryExpr(binary_expr) => binary_expr,
             _ => todo!(),
@@ -1227,7 +870,6 @@ mod type_check_tests {
                 location: _,
                 aug: Analyzed {
                     tipe: Type::Integer,
-                    constant: _
                 }
             }
         );
@@ -1241,13 +883,13 @@ mod type_check_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let mut context = MelAnalysisContext::default();
 
-        context = context.update_scopes(&context.scopes.insert("a", Integer));
+        let mut tys = Scopes::<Type>::default();
+        tys = tys.insert("a", Integer);
+        let mut visitor = MelTypeChecker { tys: tys.clone() };
 
         let result = driver
-            .visit(&ast, &visitor, context)
+            .visit(&ast, &mut visitor)
             .expect_err("Could analyze expression with type error");
 
         assert_eq!(
@@ -1272,13 +914,10 @@ mod type_check_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let mut context = MelAnalysisContext::default();
-
-        context = context.update_scopes(&context.scopes.insert("a", Integer));
+        let mut visitor = MelTypeChecker::default();
 
         let result = driver
-            .visit(&ast, &visitor, context)
+            .visit(&ast, &mut visitor)
             .expect_err("Could analyze expression with type error");
 
         assert_eq!(
@@ -1303,29 +942,25 @@ mod type_check_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let mut context = MelAnalysisContext::default();
 
-        context = context.update_scopes(&context.scopes.insert("a", Integer));
+        let mut tys = Scopes::<Type>::default();
+        tys = tys.insert("a", Integer);
+        let mut visitor = MelTypeChecker { tys: tys.clone() };
 
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze expression with missing identifier");
+        let result = driver.visit(&ast, &mut visitor).expect("Could not analyze");
 
-        let result = result.expr.expect("Could not get the analyzed expression");
-        let binary_expr = match result {
+        let id_expr = match result {
             Expr::Identifier(id) => id,
             _ => todo!(),
         };
 
         assert_matches!(
-            *binary_expr,
+            *id_expr,
             Identifier::<Analyzed> {
                 identifier: _,
                 location: _,
                 aug: Analyzed {
                     tipe: Type::Integer,
-                    constant: _
                 }
             }
         );
@@ -1339,12 +974,9 @@ mod type_check_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let mut context = MelAnalysisContext::default();
-
+        let mut tys = Scopes::<Type>::default();
         let b = IntegerBuiltin {};
-
-        context = context.update_scopes(&context.scopes.insert(
+        tys = tys.insert(
             &b.name(),
             Function(
                 b.name(),
@@ -1352,9 +984,10 @@ mod type_check_tests {
                 b.args_type_checker(),
                 || None,
             ),
-        ));
+        );
+        let mut visitor = MelTypeChecker { tys: tys.clone() };
 
-        let result = driver.visit(&ast, &visitor, context).expect_err(
+        let result = driver.visit(&ast, &mut visitor).expect_err(
             "Could analyze call of builtin function with incorrect number of parameters",
         );
 
@@ -1376,12 +1009,10 @@ mod type_check_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let mut context = MelAnalysisContext::default();
 
+        let mut tys = Scopes::<Type>::default();
         let b = RealBuiltin {};
-
-        context = context.update_scopes(&context.scopes.insert(
+        tys = tys.insert(
             &b.name(),
             Function(
                 b.name(),
@@ -1389,9 +1020,10 @@ mod type_check_tests {
                 b.args_type_checker(),
                 || None,
             ),
-        ));
+        );
+        let mut visitor = MelTypeChecker { tys: tys.clone() };
 
-        let result = driver.visit(&ast, &visitor, context).expect_err(
+        let result = driver.visit(&ast, &mut visitor).expect_err(
             "Could analyze call of builtin function with incorrect number of parameters",
         );
 
@@ -1413,12 +1045,10 @@ mod type_check_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let mut context = MelAnalysisContext::default();
 
+        let mut tys = Scopes::<Type>::default();
         let b = StringBuiltin {};
-
-        context = context.update_scopes(&context.scopes.insert(
+        tys = tys.insert(
             &b.name(),
             Function(
                 b.name(),
@@ -1426,9 +1056,10 @@ mod type_check_tests {
                 b.args_type_checker(),
                 || None,
             ),
-        ));
+        );
+        let mut visitor = MelTypeChecker { tys: tys.clone() };
 
-        let result = driver.visit(&ast, &visitor, context).expect_err(
+        let result = driver.visit(&ast, &mut visitor).expect_err(
             "Could analyze call of builtin function with incorrect number of parameters",
         );
 
@@ -1450,10 +1081,9 @@ mod type_check_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let mut context = MelAnalysisContext::default();
 
-        context = context.update_scopes(&context.scopes.insert(
+        let mut tys = Scopes::<Type>::default();
+        tys = tys.insert(
             "testing",
             Function(
                 "testing".to_string(),
@@ -1467,28 +1097,23 @@ mod type_check_tests {
                 },
                 || None,
             ),
-        ));
+        );
 
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze expression with missing identifier");
+        let mut visitor = MelTypeChecker { tys: tys.clone() };
+        let result = driver.visit(&ast, &mut visitor).expect("Could not analyze");
 
-        let result = result.expr.expect("Could not get the analyzed expression");
-        let binary_expr = match result {
+        let fc_expr = match result {
             Expr::FunctionCall(id) => id,
             _ => todo!(),
         };
 
         assert_matches!(
-            *binary_expr,
+            *fc_expr,
             FunctionCall::<Analyzed> {
                 callee: _,
                 location: _,
                 arguments: _,
-                aug: Analyzed {
-                    tipe: Integer,
-                    constant: _
-                }
+                aug: Analyzed { tipe: Integer }
             }
         );
     }
@@ -1501,11 +1126,10 @@ mod type_check_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let mut context = MelAnalysisContext::default();
 
-        context = context.update_scopes(&context.scopes.insert(
-            "use",
+        let mut tys = Scopes::<Type>::default();
+        tys = tys.insert(
+            "use_me",
             Function(
                 "testing".to_string(),
                 || Type::Integer,
@@ -1518,16 +1142,25 @@ mod type_check_tests {
                 },
                 || None,
             ),
-        ));
+        );
 
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect_err("Could analyze expression with missing identifier");
+        let mut visitor = MelTypeChecker { tys: tys.clone() };
+        let result = driver.visit(&ast, &mut visitor).expect("Could not analyze");
+
+        let fc_expr = match result {
+            Expr::FunctionCall(id) => id,
+            _ => todo!(),
+        };
 
         assert_matches!(
-            *result.error, AnalysisError::UnknownIdentifier(a)
-            if a == "use_me"
-        )
+            *fc_expr,
+            FunctionCall::<Analyzed> {
+                callee: _,
+                location: _,
+                arguments: _,
+                aug: Analyzed { tipe: Integer }
+            }
+        );
     }
 
     #[test]
@@ -1538,10 +1171,9 @@ mod type_check_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let mut context = MelAnalysisContext::default();
 
-        context = context.update_scopes(&context.scopes.insert(
+        let mut tys = Scopes::<Type>::default();
+        tys = tys.insert(
             "use",
             Function(
                 "use".to_string(),
@@ -1555,10 +1187,12 @@ mod type_check_tests {
                 },
                 || None,
             ),
-        ));
+        );
+
+        let mut visitor = MelTypeChecker { tys: tys.clone() };
 
         let result = driver
-            .visit(&ast, &visitor, context)
+            .visit(&ast, &mut visitor)
             .expect_err("Could analyze expression with miscounted params/args");
 
         assert_matches!(*result.error, AnalysisError::Miscount(2, 1))
@@ -1572,13 +1206,12 @@ mod type_check_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let mut context = MelAnalysisContext::default();
 
-        context = context.update_scopes(&context.scopes.insert(
+        let mut tys = Scopes::<Type>::default();
+        tys = tys.insert(
             "use_me",
             Function(
-                "use_me".to_string(),
+                "use".to_string(),
                 || Type::Integer,
                 || {
                     Box::new(BuiltinFunctionCallSimpleArgsTypeChecker {
@@ -1589,13 +1222,12 @@ mod type_check_tests {
                 },
                 || None,
             ),
-        ));
-
+        );
+        let mut visitor = MelTypeChecker { tys: tys.clone() };
         let result = driver
-            .visit(&ast, &visitor, context)
+            .visit(&ast, &mut visitor)
             .expect("Could not analyze expression");
 
-        let result = result.expr.expect("Could not get the analyzed expression");
         let binary_expr = match result {
             Expr::FunctionCall(id) => id,
             _ => todo!(),
@@ -1607,10 +1239,7 @@ mod type_check_tests {
                 callee: _,
                 arguments: _,
                 location: _,
-                aug: Analyzed {
-                    tipe: Integer,
-                    constant: _
-                }
+                aug: Analyzed { tipe: Integer }
             }
         );
     }
@@ -1623,13 +1252,12 @@ mod type_check_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let mut context = MelAnalysisContext::default();
 
-        context = context.update_scopes(&context.scopes.insert(
+        let mut tys = Scopes::<Type>::default();
+        tys = tys.insert(
             "use_me",
             Function(
-                "use_me".to_string(),
+                "use".to_string(),
                 || Type::Integer,
                 || {
                     Box::new(BuiltinFunctionCallSimpleArgsTypeChecker {
@@ -1640,13 +1268,13 @@ mod type_check_tests {
                 },
                 || None,
             ),
-        ));
+        );
+        let mut visitor = MelTypeChecker { tys: tys.clone() };
 
         let result = driver
-            .visit(&ast, &visitor, context)
+            .visit(&ast, &mut visitor)
             .expect("Could not analyze expression");
 
-        let result = result.expr.expect("Could not get the analyzed expression");
         let binary_expr = match result {
             Expr::FunctionCall(id) => id,
             _ => todo!(),
@@ -1658,10 +1286,7 @@ mod type_check_tests {
                 callee: _,
                 arguments: _,
                 location: _,
-                aug: Analyzed {
-                    tipe: Integer,
-                    constant: _
-                }
+                aug: Analyzed { tipe: Integer }
             }
         );
     }
@@ -1674,13 +1299,12 @@ mod type_check_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let mut context = MelAnalysisContext::default();
 
-        context = context.update_scopes(&context.scopes.insert(
+        let mut tys = Scopes::<Type>::default();
+        tys = tys.insert(
             "use_me",
             Function(
-                "use_me".to_string(),
+                "use".to_string(),
                 || Type::Integer,
                 || {
                     Box::new(BuiltinFunctionCallSimpleArgsTypeChecker {
@@ -1691,10 +1315,11 @@ mod type_check_tests {
                 },
                 || None,
             ),
-        ));
+        );
+        let mut visitor = MelTypeChecker { tys: tys.clone() };
 
         let result = driver
-            .visit(&ast, &visitor, context)
+            .visit(&ast, &mut visitor)
             .expect_err("Could analyze expression with type error");
 
         assert_eq!(
@@ -1718,10 +1343,9 @@ mod type_check_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let mut context = MelAnalysisContext::default();
 
-        context = context.update_scopes(&context.scopes.insert(
+        let mut tys = Scopes::<Type>::default();
+        tys = tys.insert(
             "use_me",
             Function(
                 "use_me".to_string(),
@@ -1735,13 +1359,11 @@ mod type_check_tests {
                 },
                 || None,
             ),
-        ));
+        );
 
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze expression");
+        let mut visitor = MelTypeChecker { tys: tys.clone() };
+        let result = driver.visit(&ast, &mut visitor).expect("Could not analyze");
 
-        let result = result.expr.expect("Could not get the analyzed expression");
         let binary_expr = match result {
             Expr::BinaryExpr(bin) => bin,
             _ => todo!(),
@@ -1755,10 +1377,7 @@ mod type_check_tests {
                 op: _,
                 location: _,
 
-                aug: Analyzed {
-                    tipe: Integer,
-                    constant: _
-                }
+                aug: Analyzed { tipe: Integer }
             }
         );
     }
@@ -1771,10 +1390,9 @@ mod type_check_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let mut context = MelAnalysisContext::default();
 
-        context = context.update_scopes(&context.scopes.insert(
+        let mut tys = Scopes::<Type>::default();
+        tys = tys.insert(
             "use_me",
             Function(
                 "use_me".to_string(),
@@ -1788,10 +1406,11 @@ mod type_check_tests {
                 },
                 || None,
             ),
-        ));
+        );
 
+        let mut visitor = MelTypeChecker { tys: tys.clone() };
         let result = driver
-            .visit(&ast, &visitor, context)
+            .visit(&ast, &mut visitor)
             .expect_err("Could analyze expression with type error");
 
         assert_eq!(
@@ -1815,13 +1434,9 @@ mod type_check_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let context = MelAnalysisContext::default();
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
+        let mut visitor = MelTypeChecker::default();
+        let result = driver.visit(&ast, &mut visitor).expect("Could not analyze");
 
-        let result = result.expr.expect("Could not get the analyzed expression");
         let binary_expr = match result {
             Expr::BinaryExpr(id) => id,
             _ => todo!(),
@@ -1836,7 +1451,6 @@ mod type_check_tests {
                 location: _,
                 aug: Analyzed {
                     tipe: Type::Boolean,
-                    constant: None,
                 }
             }
         );
@@ -1850,11 +1464,10 @@ mod type_check_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let context = MelAnalysisContext::default();
+        let mut visitor = MelTypeChecker::default();
 
         let result = driver
-            .visit(&ast, &visitor, context)
+            .visit(&ast, &mut visitor)
             .expect_err("Could analyze expression with type error");
 
         assert_eq!(
@@ -1878,12 +1491,11 @@ mod type_check_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let context = MelAnalysisContext::default();
-        let context = context.update_scopes(&builtin_function_types().into());
+        let tys = builtin_function_types();
+        let mut visitor = MelTypeChecker { tys: tys.into() };
 
         let result = driver
-            .visit(&ast, &visitor, context)
+            .visit(&ast, &mut visitor)
             .expect_err("Could analyze expression with type error");
 
         assert_eq!(
@@ -1907,15 +1519,12 @@ mod type_check_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let context = MelAnalysisContext::default();
-        let context = context.update_scopes(&builtin_function_types().into());
 
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
+        let tys = builtin_function_types();
+        let mut visitor = MelTypeChecker { tys: tys.into() };
 
-        let result = result.expr.expect("Could not get the analyzed expression");
+        let result = driver.visit(&ast, &mut visitor).expect("Could not analyze");
+
         let binary_expr = match result {
             Expr::BinaryExpr(id) => id,
             _ => todo!(),
@@ -1930,7 +1539,6 @@ mod type_check_tests {
                 location: _,
                 aug: Analyzed {
                     tipe: Type::Boolean,
-                    constant: None,
                 }
             }
         );
@@ -1944,15 +1552,11 @@ mod type_check_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let context = MelAnalysisContext::default();
-        let context = context.update_scopes(&builtin_function_types().into());
 
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
+        let tys = builtin_function_types();
+        let mut visitor = MelTypeChecker { tys: tys.into() };
+        let result = driver.visit(&ast, &mut visitor).expect("Could not analyze");
 
-        let result = result.expr.expect("Could not get the analyzed expression");
         let binary_expr = match result {
             Expr::BinaryExpr(id) => id,
             _ => todo!(),
@@ -1967,7 +1571,6 @@ mod type_check_tests {
                 location: _,
                 aug: Analyzed {
                     tipe: Type::Boolean,
-                    constant: None,
                 }
             }
         );
@@ -1981,15 +1584,11 @@ mod type_check_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let context = MelAnalysisContext::default();
-        let context = context.update_scopes(&builtin_function_types().into());
+        let tys = builtin_function_types();
+        let mut visitor = MelTypeChecker { tys: tys.into() };
 
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
+        let result = driver.visit(&ast, &mut visitor).expect("Could not analyze");
 
-        let result = result.expr.expect("Could not get the analyzed expression");
         let binary_expr = match result {
             Expr::BinaryExpr(id) => id,
             _ => todo!(),
@@ -2004,7 +1603,6 @@ mod type_check_tests {
                 location: _,
                 aug: Analyzed {
                     tipe: Type::Boolean,
-                    constant: None,
                 }
             }
         );
@@ -2018,17 +1616,13 @@ mod type_check_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let mut context = MelAnalysisContext::default();
-        context = context.update_scopes(&builtin_function_types().into());
 
-        context = context.update_scopes(&context.scopes.insert("a", IPAddress));
+        let mut tys = builtin_function_types();
+        tys = tys.insert("a", Type::IPAddress);
+        let mut visitor = MelTypeChecker { tys: tys.into() };
 
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
+        let result = driver.visit(&ast, &mut visitor).expect("Could not analyze");
 
-        let result = result.expr.expect("Could not get the analyzed expression");
         let binary_expr = match result {
             Expr::BinaryExpr(id) => id,
             _ => todo!(),
@@ -2043,7 +1637,6 @@ mod type_check_tests {
                 location: _,
                 aug: Analyzed {
                     tipe: Type::Boolean,
-                    constant: None,
                 }
             }
         );
@@ -2057,18 +1650,14 @@ mod type_check_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let mut context = MelAnalysisContext::default();
 
-        context = context.update_scopes(&context.scopes.insert("a", IPAddress));
+        let mut tys = Scope::<Type>::default();
+        tys = tys.insert("a", Type::IPAddress);
+        tys = tys.insert("b", Type::IPAddress);
+        let mut visitor = MelTypeChecker { tys: tys.into() };
 
-        context = context.update_scopes(&context.scopes.insert("b", IPAddress));
+        let result = driver.visit(&ast, &mut visitor).expect("Could not analyze");
 
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let result = result.expr.expect("Could not get the analyzed expression");
         let binary_expr = match result {
             Expr::BinaryExpr(id) => id,
             _ => todo!(),
@@ -2083,7 +1672,6 @@ mod type_check_tests {
                 location: _,
                 aug: Analyzed {
                     tipe: Type::Boolean,
-                    constant: None,
                 }
             }
         );
@@ -2097,12 +1685,11 @@ mod type_check_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let context = MelAnalysisContext::default();
-        let context = context.update_scopes(&builtin_function_types().into());
+        let tys = builtin_function_types();
+        let mut visitor = MelTypeChecker { tys: tys.into() };
 
         let result = driver
-            .visit(&ast, &visitor, context)
+            .visit(&ast, &mut visitor)
             .expect_err("Could analyze expression with type error");
 
         assert_eq!(
@@ -2127,14 +1714,13 @@ mod type_check_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let mut context = MelAnalysisContext::default();
-        context = context.update_scopes(&builtin_function_types().into());
 
-        context = context.update_scopes(&context.scopes.insert("a", Type::String));
+        let mut tys = builtin_function_types();
+        tys = tys.insert("a", Type::String);
+        let mut visitor = MelTypeChecker { tys: tys.into() };
 
         let result = driver
-            .visit(&ast, &visitor, context)
+            .visit(&ast, &mut visitor)
             .expect_err("Could analyze expression with type error");
 
         assert_eq!(
@@ -2159,15 +1745,14 @@ mod type_check_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let mut context = MelAnalysisContext::default();
 
-        context = context.update_scopes(&context.scopes.insert("a", IPAddress));
-
-        context = context.update_scopes(&context.scopes.insert("b", Type::String));
+        let mut tys = Scope::<Type>::default();
+        tys = tys.insert("a", Type::IPAddress);
+        tys = tys.insert("b", Type::String);
+        let mut visitor = MelTypeChecker { tys: tys.into() };
 
         let result = driver
-            .visit(&ast, &visitor, context)
+            .visit(&ast, &mut visitor)
             .expect_err("Could analyze expression with type error");
 
         assert_eq!(
@@ -2192,12 +1777,12 @@ mod type_check_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let context = MelAnalysisContext::default();
-        let context = context.update_scopes(&builtin_function_types().into());
+        let mut visitor = MelTypeChecker {
+            tys: builtin_function_types().into(),
+        };
 
         let result = driver
-            .visit(&ast, &visitor, context)
+            .visit(&ast, &mut visitor)
             .expect_err("Could analyze expression with type error");
 
         assert_eq!(
@@ -2209,7 +1794,7 @@ mod type_check_tests {
         );
         assert_eq!(
             &*result.error.to_string(),
-            "Syntax error: Invalid regular expression literal: non-empty character class has no closing bracket"
+            "Builtin function call static analysis failed: Syntax error: Invalid regular expression literal: non-empty character class has no closing bracket"
         )
     }
 
@@ -2221,12 +1806,12 @@ mod type_check_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let context = MelAnalysisContext::default();
-        let context = context.update_scopes(&builtin_function_types().into());
+        let mut visitor = MelTypeChecker {
+            tys: builtin_function_types().into(),
+        };
 
         let result = driver
-            .visit(&ast, &visitor, context)
+            .visit(&ast, &mut visitor)
             .expect_err("Could analyze expression with type error");
 
         assert_eq!(
@@ -2284,60 +1869,20 @@ mod type_check_tests {
     }
 }
 
-#[cfg(test)]
-mod analysis_error_tests {
-    use crate::mel::{
-        analysis::MelAnalysisContext,
-        ast::AstVisitorDriver,
-        compiler::compile,
-        error::{AnalysisError, AnalysisPreconditions},
-        optimize::MelOptimizer,
-    };
-    use std::assert_matches;
-
-    #[test]
-    fn test_invalid_context_error_binary_expr() {
-        let expr = "5 < 4";
-
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
-
-        let context = MelAnalysisContext::default();
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer::default();
-
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect_err("Could analyze expression with no context");
-        assert_matches!(
-            *result.error,
-            AnalysisError::PreconditionFailure(AnalysisPreconditions::ContextMissingExpr(_))
-        );
-    }
-}
-
+#[allow(clippy::items_after_test_module)]
 pub type MelAnalysisResult = Result<Expr<Analyzed>, Box<AnalysisLocatableError>>;
 
 /// Analyze the source code of a MEL expression.
 pub fn analyze(expr: &Expr<()>, scopes: &Scopes<Type>) -> MelAnalysisResult {
     let driver = AstVisitorDriver {};
-    let visitor = MelTypeChecker {};
-    let mut context = MelAnalysisContext::default();
-
-    context = context.update_scopes(scopes);
-    let result = driver.visit(expr, &visitor, context)?;
+    let mut visitor = MelTypeChecker {
+        tys: scopes.clone(),
+    };
+    let result = driver.visit(expr, &mut visitor)?;
 
     let driver = AstVisitorDriver {};
-    let visitor = MelOptimizer::default();
-    let result = driver.visit(expr, &visitor, result)?;
-
-    let result = result.expr.ok_or(AnalysisLocatableError {
-        error: AnalysisError::Incalculable.into(),
-        location: TextLocation {
-            start: 0,
-            extent: 0,
-        },
-    })?;
+    let mut visitor = MelOptimizer::default();
+    let result = driver.visit(&result, &mut visitor)?;
 
     Ok(result)
 }

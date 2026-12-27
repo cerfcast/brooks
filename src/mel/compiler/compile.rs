@@ -25,8 +25,6 @@ use crate::mel::ast::Expr::BinaryExpr;
 use crate::mel::ast::Expr::MemberAccess;
 use crate::mel::ast::Expr::PrefixExpr;
 use crate::mel::ast::Expr::TernaryExpr;
-use crate::mel::ast::Literal::Real;
-use crate::mel::ast::Literal::{Boolean, Number};
 use crate::mel::ast::LogicOperator::{And, Or};
 use crate::mel::ast::MathOperator::{Divide, Minus, Modulo, Multiply, Plus};
 use crate::mel::ast::NegationOperator;
@@ -34,6 +32,7 @@ use crate::mel::ast::PrefixOperator;
 use crate::mel::ast::{Argument, BinaryInfixOperator, StringConcatOperator};
 use crate::mel::compiler::error::CompilerError;
 use crate::mel::compiler::error::CompilerLocatableError;
+use crate::mel::optimize::CompiledConstant;
 use crate::mel::{
     ast::{self, ArgumentList, Expr, Identifier},
     grammar::GrammarNode,
@@ -187,6 +186,7 @@ pub trait SyntaxVisitor<T>: Sized {
 #[derive(Default, Debug, Clone)]
 pub enum MELCompilerContext {
     Expr(ast::Expr<()>),
+    MemberAccessOperator(ast::MemberAccessOperator),
     PrefixOperator(ast::PrefixOperator),
     BinaryOperator(ast::BinaryInfixOperator),
     TernaryOperator(ast::TernaryOperator),
@@ -683,14 +683,14 @@ impl SyntaxVisitor<MELCompilerContext> for MELCompiler {
                     location: syntax.into(),
                 })?;
         if literal == "true" {
-            return Ok(MELCompilerContext::Expr(Expr::Literal(
-                Boolean(ast::BooleanLiteral::True),
+            return Ok(MELCompilerContext::Expr(Expr::Constant(
+                CompiledConstant::Boolean(true),
                 syntax.into(),
                 (),
             )));
         } else if literal == "false" {
-            return Ok(MELCompilerContext::Expr(Expr::Literal(
-                Boolean(ast::BooleanLiteral::False),
+            return Ok(MELCompilerContext::Expr(Expr::Constant(
+                CompiledConstant::Boolean(false),
                 syntax.into(),
                 (),
             )));
@@ -719,8 +719,8 @@ impl SyntaxVisitor<MELCompilerContext> for MELCompiler {
             location: syntax.into(),
         })?;
 
-        Ok(MELCompilerContext::Expr(Expr::Literal(
-            Real(ast::RealLiteral { literal: number }),
+        Ok(MELCompilerContext::Expr(Expr::Constant(
+            CompiledConstant::Real(number),
             syntax.into(),
             (),
         )))
@@ -744,8 +744,8 @@ impl SyntaxVisitor<MELCompilerContext> for MELCompiler {
             location: syntax.into(),
         })?;
 
-        Ok(MELCompilerContext::Expr(Expr::Literal(
-            Number(ast::NumberLiteral { literal: number }),
+        Ok(MELCompilerContext::Expr(Expr::Constant(
+            CompiledConstant::Integer(number),
             syntax.into(),
             (),
         )))
@@ -764,10 +764,8 @@ impl SyntaxVisitor<MELCompilerContext> for MELCompiler {
                     error: CompilerError::InvalidRange,
                     location: syntax.into(),
                 })?;
-        Ok(MELCompilerContext::Expr(Expr::Literal(
-            ast::Literal::String(ast::StringLiteral {
-                literal: utils::strip_quotes(literal),
-            }),
+        Ok(MELCompilerContext::Expr(Expr::Constant(
+            CompiledConstant::String(utils::strip_quotes(literal)),
             syntax.into(),
             (),
         )))
@@ -847,7 +845,7 @@ impl SyntaxVisitor<MELCompilerContext> for MELCompiler {
         walker.goto_next_sibling();
 
         match driver.visit(walker.node(), self, context.clone())? {
-            MELCompilerContext::BinaryOperator(BinaryInfixOperator::MemberAccess(_)) => {
+            MELCompilerContext::MemberAccessOperator(_) => {
                 Result::<(), CompilerLocatableError>::Ok(())
             }
             _ => Result::<(), CompilerLocatableError>::Err(CompilerLocatableError {
@@ -891,8 +889,8 @@ impl SyntaxVisitor<MELCompilerContext> for MELCompiler {
         walker.goto_first_child();
 
         if walker.node().grammar_name() == "member_access" {
-            return Ok(MELCompilerContext::BinaryOperator(
-                BinaryInfixOperator::MemberAccess(ast::MemberAccessOperator::MemberAccess),
+            return Ok(MELCompilerContext::MemberAccessOperator(
+                ast::MemberAccessOperator::MemberAccess,
             ));
         }
         Err(CompilerLocatableError {

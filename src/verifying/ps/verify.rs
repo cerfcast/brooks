@@ -973,16 +973,18 @@ pub fn verify_ps_request_stage(
 mod test_verify {
     use std::assert_matches;
 
+    use crate::cdni::ps::spec::TypedResponseTransform;
     use crate::cdni::ps::spec::{
         HeaderTransform, ResponseTransform, SyntheticResponse, TypedHeaderTransform,
         TypedSyntheticResponse,
     };
+    use crate::mel::ast::Expr::Constant;
+    use crate::mel::optimize::CompiledConstant;
     use crate::mel::types::Type;
     use crate::verifying::ps::verify::{
         PsVerificationKey, PsVerifierContextValue, VerificationError, verifier, verify_ps,
     };
     use crate::visitors::PsVisitor;
-    use crate::{cdni::ps::spec::TypedResponseTransform, mel::ast::Expr::BinaryExpr};
 
     use crate::cdni::tests::test_helpers::{
         expression_match, generic_metadata, header_transform, processing_stages, request_transform,
@@ -1084,7 +1086,7 @@ mod test_verify {
                     response_status: _,
                     response_status_expr: Some(true),
                     synthetic: None,
-                    aug: PsVerificationKey::Expr(BinaryExpr(_))
+                    aug: PsVerificationKey::Expr(Constant(CompiledConstant::Integer(404), _, _))
                 }
             })
         );
@@ -1395,19 +1397,18 @@ mod test_verify_from_json {
         HeaderTransform, ResponseTransform, SyntheticResponse, TypedGenericStage,
         TypedHeaderTransform, TypedStage, TypedSyntheticResponse,
     };
+    use crate::cdni::ps::spec::{
+        RequestTransform, TypedProcessingStages, TypedRequestTransform, TypedResponseTransform,
+    };
     use crate::environment::scope::Scopes;
+    use crate::mel::ast::Expr::Constant;
+    use crate::mel::optimize::CompiledConstant;
     use crate::mel::types::Type;
     use crate::tests::read_test_file;
     use crate::verifying::ps::verify::VerificationError::{
         ExpressionWrongType, WrongGenericMetadataTypeName,
     };
     use crate::verifying::ps::verify::{PsVerificationKey, verify_ps, verify_ps_request_stage};
-    use crate::{
-        cdni::ps::spec::{
-            RequestTransform, TypedProcessingStages, TypedRequestTransform, TypedResponseTransform,
-        },
-        mel::ast::Expr::BinaryExpr,
-    };
 
     use std::path::Path;
 
@@ -1506,7 +1507,7 @@ mod test_verify_from_json {
         let result = verify_ps(&stages).expect("Could not verify correct PS");
 
         assert_matches!(
-            result.value.client_req[0]
+            &result.value.client_req[0]
                 .value
                 .stage_metadata
                 .value
@@ -1517,9 +1518,9 @@ mod test_verify_from_json {
                     xform: _,
                     uri: _,
                     uri_is_expr: Some(true),
-                    aug: PsVerificationKey::Expr(BinaryExpr(_))
+                    aug: PsVerificationKey::Expr(Constant(CompiledConstant::String(s), _, _))
                 }
-            })
+            }) if s == "testingone"
         );
     }
 
@@ -1589,7 +1590,7 @@ mod test_verify_from_json {
                     response_status: _,
                     response_status_expr: Some(true),
                     synthetic: None,
-                    aug: PsVerificationKey::Expr(BinaryExpr(_))
+                    aug: PsVerificationKey::Expr(Constant(CompiledConstant::Integer(400), _, _))
                 }
             })
         );

@@ -16,16 +16,126 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 #[cfg(test)]
+mod interpreter_test_macros {
+    #[macro_export]
+    macro_rules! mel_evaluation_type_check_erroring_test {
+        ($interp:literal, $error:pat $(, $if:expr)*) => {{
+            let expr = $interp;
+
+            let compile_result = compile(expr);
+            let ast = compile_result.expect("Compilation error");
+
+            let driver = AstVisitorDriver {};
+            let mut visitor = MelTypeChecker::default();
+            let result = driver
+                .visit(&ast, &mut visitor)
+                .expect_err("Could analyze MEL expression with invalid types to binary operator");
+
+            assert_matches!(*result.error, $error $(if $if).*);
+        }};
+    }
+
+    #[macro_export]
+    macro_rules! mel_evaluation_test {
+        ($interp:literal, $output:pat $(, $if:expr)*) => {{
+            let expr = $interp;
+
+            let compile_result = compile(expr);
+            let ast = compile_result.expect("Compilation error");
+
+            let driver = AstVisitorDriver {};
+
+        let tys = builtin_function_types();
+        let mut visitor = MelTypeChecker{tys: tys.clone().into()};
+        let result = driver
+            .visit(&ast, &mut visitor)
+            .expect("Could not analyze");
+
+
+            let driver = AstVisitorDriver {};
+            let mut visitor = MelOptimizer::new_with_builtin_optimizers();
+            let result = driver
+                .visit(&result, &mut visitor)
+                .expect("Could not analyze");
+
+            let driver = AstVisitorDriver {};
+            let mut visitor = MelInterp{
+                context: MelInterpContext{
+                    scopes: builtin_builtin_function_interpreters().into(),
+                    log: LogMsgs::default(),
+                }
+            };
+            let result = driver
+                .visit(&result, &mut visitor)
+                .expect("Could not interpret");
+
+            assert_matches!(result, $output $(if $if).*);
+        }};
+    }
+
+    #[macro_export]
+    macro_rules! mel_evaluate_to_result {
+        ($interp:literal $(, $name:expr, $ty:expr, $v:expr)*) => {{
+        let expr = $interp;
+
+        let compile_result = compile(expr);
+        let ast = compile_result.expect("Compilation error");
+
+        let driver = AstVisitorDriver {};
+
+        #[allow(unused_mut)]
+        let mut tys = builtin_function_types();
+        $(
+            tys = tys.insert($name, $ty);
+        )*
+
+        let mut visitor = MelTypeChecker{tys: tys.clone().into()};
+        let result = driver
+            .visit(&ast, &mut visitor)
+            .expect("Could not analyze");
+
+        let driver = AstVisitorDriver {};
+        let mut visitor = MelOptimizer::new_with_builtin_optimizers();
+        let result = driver
+            .visit(&result, &mut visitor)
+            .expect("Could not analyze");
+
+        #[allow(unused_mut)]
+        let mut tv_scopes = builtin_builtin_function_interpreters();
+        $(
+            tv_scopes = tv_scopes.insert($name, $v);
+        )*
+
+        let driver = AstVisitorDriver {};
+        let mut visitor = MelInterp{
+                context: MelInterpContext{
+                    scopes: tv_scopes.into(),
+                    log: LogMsgs::default(),
+                }
+            };
+
+
+
+        driver.visit(&result, &mut visitor)
+    }}
+    }
+}
+
+#[cfg(test)]
 mod interpreter_tests {
-    use crate::environment::scope::Scope;
+    use crate::logging::LogMsgs;
     use crate::mel::error::AnalysisError;
     use crate::mel::interpreter::builtins::builtin_builtin_function_interpreters;
     use crate::mel::optimize::MelOptimizer;
     use crate::mel::types::Type::{Boolean, Integer, Real};
     use crate::{
+        mel_evaluate_to_result, mel_evaluation_test, mel_evaluation_type_check_erroring_test,
+    };
+
+    use crate::{
         environment::scope::Scopes,
         mel::{
-            analysis::{MelAnalysisContext, MelTypeChecker},
+            analysis::MelTypeChecker,
             ast::AstVisitorDriver,
             compiler::compile,
             interpreter::{
@@ -45,102 +155,6 @@ mod interpreter_tests {
     };
     use std::net::{IpAddr, Ipv4Addr};
     use std::{assert_matches, collections::HashMap};
-    macro_rules! mel_evaluation_erroring_test {
-        ($interp:literal, $error:pat $(, $if:expr)*) => {{
-            let expr = $interp;
-
-            let compile_result = compile(expr);
-            let ast = compile_result.expect("Compilation error");
-
-            let driver = AstVisitorDriver {};
-            let visitor = MelTypeChecker {};
-            let context = MelAnalysisContext::default();
-            let result = driver
-                .visit(&ast, &visitor, context)
-                .expect_err("Could analyze MEL expression with invalid types to binary operator");
-
-            assert_matches!(*result.error, $error $(if $if).*);
-        }};
-    }
-
-    macro_rules! mel_evaluation_test {
-        ($interp:literal, $output:pat $(, $if:expr)*) => {{
-            let expr = $interp;
-
-            let compile_result = compile(expr);
-            let ast = compile_result.expect("Compilation error");
-
-            let driver = AstVisitorDriver {};
-            let visitor = MelTypeChecker {};
-            let context = MelAnalysisContext::default();
-            let context = context.update_scopes(&builtin_function_types().into());
-            let result = driver
-                .visit(&ast, &visitor, context)
-                .expect("Could not analyze");
-
-            let driver = AstVisitorDriver {};
-            let visitor = MelOptimizer::new_with_builtin_optimizers();
-            let result = driver
-                .visit(&ast, &visitor, result)
-                .expect("Could not analyze");
-
-            let expr = result.expr.expect("Could not get analysed expression");
-
-            let driver = AstVisitorDriver {};
-            let visitor = MelInterp {};
-            let context = MelInterpContext::default();
-            let context = context.update_scopes(&builtin_builtin_function_interpreters().into());
-            let result = driver
-                .visit(&expr, &visitor, context)
-                .expect("Could not interpret");
-
-            assert_matches!(result.val, Some($output) $(if $if).*);
-        }};
-    }
-
-    macro_rules! mel_evaluate_to_result {
-        ($interp:literal $(, $name:expr, $ty:expr, $v:expr)*) => {{
-        let expr = $interp;
-
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let mut context = MelAnalysisContext::default();
-
-        context = context.update_scopes(&builtin_function_types().into());
-        $(
-            context = context.update_scopes(&context.scopes.insert($name, $ty));
-        )*
-
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer::new_with_builtin_optimizers();
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get analysed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-
-        let context = context.update_scopes(&builtin_builtin_function_interpreters().into());
-        let mut tv_scope = Scope::<Value>::default();
-        $(
-            tv_scope = tv_scope.insert($name, $v);
-        )*
-        let tv_scopes: Scopes<Value> = (context.scopes.current() + &tv_scope).into();
-        let context = context.update_scopes(&tv_scopes);
-
-        driver.visit(&expr, &visitor, context)
-    }}
-    }
 
     #[test]
     fn test_mel_evaluation() {
@@ -215,14 +229,20 @@ mod interpreter_tests {
 
     #[test]
     fn test_mel_evaluation_error() {
-        mel_evaluation_erroring_test!("5 < false", AnalysisError::Mismatch(Integer, Boolean));
-        mel_evaluation_erroring_test!("5.0 < false", AnalysisError::Mismatch(Real, Boolean));
-        mel_evaluation_erroring_test!(
+        mel_evaluation_type_check_erroring_test!(
+            "5 < false",
+            AnalysisError::Mismatch(Integer, Boolean)
+        );
+        mel_evaluation_type_check_erroring_test!(
+            "5.0 < false",
+            AnalysisError::Mismatch(Real, Boolean)
+        );
+        mel_evaluation_type_check_erroring_test!(
             "!5",
             AnalysisError::InvalidType(x, Integer),
             x == vec![Boolean]
         );
-        mel_evaluation_erroring_test!(
+        mel_evaluation_type_check_erroring_test!(
             "not 5",
             AnalysisError::InvalidType(x, Integer),
             x == vec![Boolean]
@@ -234,10 +254,9 @@ mod interpreter_tests {
         let r = mel_evaluate_to_result!("a", "a", Type::String, Value::String("Hello".to_string()))
             .expect("Could not interpret");
         assert_matches!(
-            r.val,
-            Some(
-                Value::String(s),
-            ) if s == "Hello");
+            r,
+                Value::String(s)
+            if s == "Hello");
     }
 
     #[test]
@@ -249,7 +268,7 @@ mod interpreter_tests {
             Value::Boolean(true)
         )
         .expect("Could not interpret");
-        assert_matches!(r.val, Some(Value::Boolean(true)))
+        assert_matches!(r, Value::Boolean(true))
     }
 
     #[test]
@@ -260,29 +279,22 @@ mod interpreter_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let mut context = MelAnalysisContext::default();
+
+        let mut tys = Scopes::<Type>::default();
 
         let mut reqs = types::Struct::new("req");
 
         reqs.insert_field("incoming", Type::String);
-        context = context.update_scopes(&context.scopes.insert("req", Type::Struct(reqs.clone())));
+        tys = tys.insert("req", Type::Struct(reqs.clone()));
+        let mut visitor = MelTypeChecker { tys: tys.clone() };
 
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer::default();
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get analysed expression");
+        let result = driver.visit(&ast, &mut visitor).expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
+        let mut visitor = MelOptimizer::default();
+        let result = driver
+            .visit(&result, &mut visitor)
+            .expect("Could not analyze");
 
         let mut reqsv = StructValue {
             fields: HashMap::new(),
@@ -296,19 +308,26 @@ mod interpreter_tests {
         let tv_scopes = Scopes::<Value>::default();
 
         let tv_scopes = tv_scopes.insert("req", Struct(reqsv));
-        let context = context.update_scopes(&tv_scopes);
+
+        let driver = AstVisitorDriver {};
+        let mut visitor = MelInterp {
+            context: MelInterpContext {
+                scopes: tv_scopes,
+                log: LogMsgs::default(),
+            },
+        };
 
         let result = driver
-            .visit(&expr, &visitor, context)
+            .visit(&result, &mut visitor)
             .expect("Could not interpret");
 
         assert_matches!(
-            result.val,
-            Some(
-                Value::String(s),
-            ) if s == "X-"
+            result,
+                Value::String(s)
+            if s == "X-"
         );
     }
+
     #[test]
     fn test_interp_member_access2() {
         let code = "req.incoming";
@@ -317,28 +336,22 @@ mod interpreter_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let mut context = MelAnalysisContext::default();
+
+        let mut tys = Scopes::<Type>::default();
 
         let mut reqs = types::Struct::new("req");
         reqs.insert_field("incoming", Type::Boolean);
-        context = context.update_scopes(&context.scopes.insert("req", Type::Struct(reqs.clone())));
+        tys = tys.insert("req", Type::Struct(reqs.clone()));
+        let mut visitor = MelTypeChecker { tys: tys.clone() };
 
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer::default();
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get analysed expression");
+        let result = driver.visit(&ast, &mut visitor).expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
+        let mut visitor = MelOptimizer::default();
+        let result = driver
+            .visit(&result, &mut visitor)
+            .expect("Could not analyze");
+
         let tv_scopes = Scopes::<Value>::default();
 
         let mut reqsv = StructValue {
@@ -350,10 +363,17 @@ mod interpreter_tests {
             .fields
             .insert("incoming".to_string(), Value::String("X-".to_string()));
         let tv_scopes = tv_scopes.insert("req", Struct(reqsv));
-        let context = context.update_scopes(&tv_scopes);
+
+        let driver = AstVisitorDriver {};
+        let mut visitor = MelInterp {
+            context: MelInterpContext {
+                scopes: tv_scopes,
+                log: LogMsgs::default(),
+            },
+        };
 
         let result = driver
-            .visit(&expr, &visitor, context)
+            .visit(&result, &mut visitor)
             .expect_err("Could interpret");
 
         match *result.error {
@@ -364,13 +384,12 @@ mod interpreter_tests {
             _ => panic!("Expected to find an assertion error, but did not"),
         }
     }
-
     #[test]
     fn test_interp_binary_operation_real_addition() {
         let r = mel_evaluate_to_result!("a + 5.0", "a", Type::Real, Value::Real(5.0))
             .expect("Could not interpret");
 
-        assert_matches!(r.val, Some(Value::Real(10.0)));
+        assert_matches!(r, Value::Real(10.0));
     }
 
     #[test]
@@ -378,7 +397,7 @@ mod interpreter_tests {
         let r = mel_evaluate_to_result!("a + -5.0", "a", Type::Real, Value::Real(5.0))
             .expect("Could not interpret");
 
-        assert_matches!(r.val, Some(Value::Real(0.0)));
+        assert_matches!(r, Value::Real(0.0));
     }
 
     #[test]
@@ -386,7 +405,7 @@ mod interpreter_tests {
         let r = mel_evaluate_to_result!("a + 5.0", "a", Type::Real, Value::Real(-5.0))
             .expect("Could not interpret");
 
-        assert_matches!(r.val, Some(Value::Real(0.0)));
+        assert_matches!(r, Value::Real(0.0));
     }
 
     #[test]
@@ -394,7 +413,7 @@ mod interpreter_tests {
         let r = mel_evaluate_to_result!("a + -5.0", "a", Type::Real, Value::Real(-5.0))
             .expect("Could not interpret");
 
-        assert_matches!(r.val, Some(Value::Real(-10.0)));
+        assert_matches!(r, Value::Real(-10.0));
     }
 
     #[test]
@@ -402,7 +421,7 @@ mod interpreter_tests {
         let r = mel_evaluate_to_result!("a + 5", "a", Type::Integer, Value::Integer(5))
             .expect("Could not interpret");
 
-        assert_matches!(r.val, Some(Value::Integer(10)));
+        assert_matches!(r, Value::Integer(10));
     }
 
     #[test]
@@ -410,7 +429,7 @@ mod interpreter_tests {
         let r = mel_evaluate_to_result!("a + -5", "a", Type::Integer, Value::Integer(5))
             .expect("Could not interpret");
 
-        assert_matches!(r.val, Some(Value::Integer(0)));
+        assert_matches!(r, Value::Integer(0));
     }
 
     #[test]
@@ -418,7 +437,7 @@ mod interpreter_tests {
         let r = mel_evaluate_to_result!("a + 5", "a", Type::Integer, Value::Integer(-5))
             .expect("Could not interpret");
 
-        assert_matches!(r.val, Some(Value::Integer(0)));
+        assert_matches!(r, Value::Integer(0));
     }
 
     #[test]
@@ -426,7 +445,7 @@ mod interpreter_tests {
         let r = mel_evaluate_to_result!("a + -5", "a", Type::Integer, Value::Integer(-5))
             .expect("Could not interpret");
 
-        assert_matches!(r.val, Some(Value::Integer(-10)));
+        assert_matches!(r, Value::Integer(-10));
     }
 
     #[test]
@@ -439,7 +458,7 @@ mod interpreter_tests {
         )
         .expect("Could not interpret");
 
-        assert_matches!(r.val, Some(Value::Boolean(true)));
+        assert_matches!(r, Value::Boolean(true));
     }
 
     #[test]
@@ -452,7 +471,7 @@ mod interpreter_tests {
         )
         .expect("Could not interpret");
 
-        assert_matches!(r.val, Some(Value::Boolean(false)));
+        assert_matches!(r, Value::Boolean(false));
     }
 
     #[test]
@@ -465,7 +484,7 @@ mod interpreter_tests {
         )
         .expect("Could not interpret");
 
-        assert_matches!(r.val, Some(Value::Boolean(true)));
+        assert_matches!(r, Value::Boolean(true));
     }
 
     #[test]
@@ -478,7 +497,7 @@ mod interpreter_tests {
         )
         .expect("Could not interpret");
 
-        assert_matches!(r.val, Some(Value::Boolean(false)));
+        assert_matches!(r, Value::Boolean(false));
     }
 
     #[test]
@@ -491,7 +510,7 @@ mod interpreter_tests {
         )
         .expect("Could not interpret");
 
-        assert_matches!(r.val, Some(Value::Boolean(false)));
+        assert_matches!(r, Value::Boolean(false));
     }
 
     #[test]
@@ -504,7 +523,7 @@ mod interpreter_tests {
         )
         .expect("Could not interpret");
 
-        assert_matches!(r.val, Some(Value::Boolean(true)));
+        assert_matches!(r, Value::Boolean(true));
     }
 
     #[test]
@@ -520,7 +539,7 @@ mod interpreter_tests {
         )
         .expect("Could not interpret");
 
-        assert_matches!(r.val, Some(Value::Boolean(true)));
+        assert_matches!(r, Value::Boolean(true));
     }
 
     #[test]
@@ -536,7 +555,7 @@ mod interpreter_tests {
         )
         .expect("Could not interpret");
 
-        assert_matches!(r.val, Some(Value::Boolean(true)));
+        assert_matches!(r, Value::Boolean(true));
     }
 
     #[test]
@@ -549,7 +568,7 @@ mod interpreter_tests {
         )
         .expect("Could not interpret");
 
-        assert_matches!(r.val, Some(Value::Boolean(true)));
+        assert_matches!(r, Value::Boolean(true));
     }
 
     #[test]
@@ -562,7 +581,7 @@ mod interpreter_tests {
         )
         .expect("Could not interpret");
 
-        assert_matches!(r.val, Some(Value::Boolean(true)));
+        assert_matches!(r, Value::Boolean(true));
     }
 
     #[test]
@@ -575,7 +594,7 @@ mod interpreter_tests {
         )
         .expect("Could not interpret");
 
-        assert_matches!(r.val, Some(Value::Boolean(false)));
+        assert_matches!(r, Value::Boolean(false));
     }
 }
 
@@ -583,9 +602,9 @@ mod interpreter_tests {
 mod interpreter_logger_tests {
     use crate::{
         environment::scope::Scopes,
-        logging::{LogLevel::Trace, LogMsgFormatter, LogMsgs},
+        logging::{LogLevel, LogMsgFormatter, LogMsgs},
         mel::{
-            analysis::{MelAnalysisContext, MelTypeChecker},
+            analysis::MelTypeChecker,
             ast::AstVisitorDriver,
             compiler::compile,
             interpreter::{
@@ -609,40 +628,35 @@ mod interpreter_logger_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let context = MelAnalysisContext::default();
+        let mut visitor = MelTypeChecker::default();
 
+        let result = driver.visit(&ast, &mut visitor).expect("Could not analyze");
+
+        let driver = AstVisitorDriver {};
+        let mut visitor = MelOptimizer::default();
         let result = driver
-            .visit(&ast, &visitor, context)
+            .visit(&result, &mut visitor)
             .expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer::default();
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
+        let mut visitor = MelInterp {
+            context: MelInterpContext {
+                scopes: Default::default(),
+                log: LogMsgs::new(LogLevel::Trace),
+            },
+        };
 
-        let expr = result.expr.expect("Could not get analysed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-
-        let mut log = LogMsgs::default();
-        log = log.update_level(Trace);
-
-        let context = context.update_log(log);
-        let result = driver
-            .visit(&expr, &visitor, context)
+        driver
+            .visit(&result, &mut visitor)
             .expect("Could not interpret");
 
-        assert_eq!(result.log.count(), 2);
+        assert_eq!(visitor.context.log.count(), 1);
         assert_eq!(
-            result.log.msgs(&LogMsgFormatter {
+            visitor.context.log.msgs(&LogMsgFormatter {
                 newline: true,
                 show_level: false
             }),
-            "0 to 5: Evaluating binary expression\n0 to 5: Using constant"
+            "0 to 5: Evaluating constant expression"
         );
     }
 
@@ -654,34 +668,21 @@ mod interpreter_logger_tests {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let mut context = MelAnalysisContext::default();
+
+        let mut tys = Scopes::<Type>::default();
 
         let mut reqs = types::Struct::new("req");
+        reqs.insert_field("incoming", Type::String);
+        tys = tys.insert("req", Type::Struct(reqs.clone()));
+        let mut visitor = MelTypeChecker { tys: tys.clone() };
 
-        reqs.insert_field("incoming", Type::Boolean);
-        context = context.update_scopes(&context.scopes.insert("req", Type::Struct(reqs.clone())));
-
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
+        let result = driver.visit(&ast, &mut visitor).expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer::default();
+        let mut visitor = MelOptimizer::default();
         let result = driver
-            .visit(&ast, &visitor, result)
+            .visit(&result, &mut visitor)
             .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get analysed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-
-        let mut log = LogMsgs::default();
-        log = log.update_level(Trace);
-
-        let context = context.update_log(log);
 
         let tv_scopes = Scopes::<Value>::default();
 
@@ -692,18 +693,24 @@ mod interpreter_logger_tests {
 
         reqsv
             .fields
-            .insert("incoming".to_string(), Value::Boolean(true));
-
+            .insert("incoming".to_string(), Value::String("X-".to_string()));
         let tv_scopes = tv_scopes.insert("req", Struct(reqsv));
-        let context = context.update_scopes(&tv_scopes);
 
-        let result = driver
-            .visit(&expr, &visitor, context)
-            .expect("Could interpret");
+        let driver = AstVisitorDriver {};
+        let mut visitor = MelInterp {
+            context: MelInterpContext {
+                scopes: tv_scopes,
+                log: LogMsgs::new(LogLevel::Trace),
+            },
+        };
 
-        assert_eq!(result.log.count(), 2);
+        driver
+            .visit(&result, &mut visitor)
+            .expect("Could not interpret");
+
+        assert_eq!(visitor.context.log.count(), 2);
         assert_eq!(
-            result.log.msgs(&LogMsgFormatter {
+            visitor.context.log.msgs(&LogMsgFormatter {
                 newline: true,
                 show_level: false
             }),
@@ -1117,1746 +1124,399 @@ mod builtin_conversion_function_interpreter_tests {
 /// See `type_check_tests` for similar tests in the context of analyzing a MEL expression.
 #[cfg(test)]
 mod builtin_function_interpreter_tests {
-    use std::{assert_matches, sync::Arc};
+    use std::assert_matches;
 
+    use crate::logging::LogMsgs;
     use crate::{
-        environment::scope::Scopes,
         mel::{
-            analysis::{MelAnalysisContext, MelTypeChecker},
+            analysis::MelTypeChecker,
             ast::AstVisitorDriver,
-            builtins::{
-                Add_Query_MultiBuiltin, Add_QueryBuiltin, Keep_Query_MultiBuiltin, LowerBuiltin,
-                Match_ReplaceBuiltin, MatchBuiltin, Path_ElementBuiltin, Path_ElementsBuiltin,
-                Remove_Query_MultiBuiltin, Remove_QueryBuiltin, UpperBuiltin,
-            },
+            builtins::Add_Query_MultiBuiltin,
             compiler::compile,
             interpreter::{
                 builtins::BuiltinFunctionInterpreter,
+                builtins::builtin_builtin_function_interpreters,
                 error::{BuiltinInterpError, InterpError},
                 interpret::{MelInterp, MelInterpContext},
                 values::Value::{self, Tuple},
             },
             optimize::MelOptimizer,
-            types::{
-                BuiltinFunctionTypeCheckable,
-                Type::{self, Function},
-            },
+            types::{Type, builtin_function_types},
         },
+        mel_evaluate_to_result,
     };
 
     #[test]
     fn test_interp_function_call_path_element() {
-        let expr = "path_element(\"one/two/three\", 1)";
-
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-
-        let b = Path_ElementBuiltin {};
-
-        let mut context = MelAnalysisContext::default();
-
-        context = context.update_scopes(&context.scopes.insert(
-            &b.name(),
-            Function(
-                b.name(),
-                b.return_type_calculator(),
-                b.args_type_checker(),
-                || None,
-            ),
-        ));
-
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer::default();
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get the analyzed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-
-        let tv_scopes = Scopes::<Value>::default();
-        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
-        let context = context.update_scopes(&tv_scopes);
-
-        let result = driver
-            .visit(&expr, &visitor, context)
+        let r = mel_evaluate_to_result!("path_element(\"one/two/three\", 1)")
             .expect("Could not interpret");
-
         assert_matches!(
-            result.val, Some(Value::String(s)) if s == "two"
+            r, Value::String(s) if s == "two"
         );
     }
 
     #[test]
     fn test_interp_function_call_path_element_negative_one() {
-        let expr = "path_element(\"one/two/three\", -1)";
-
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-
-        let b = Path_ElementBuiltin {};
-
-        let mut context = MelAnalysisContext::default();
-
-        context = context.update_scopes(&context.scopes.insert(
-            &b.name(),
-            Function(
-                b.name(),
-                b.return_type_calculator(),
-                b.args_type_checker(),
-                || None,
-            ),
-        ));
-
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer::default();
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get the analyzed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-
-        let tv_scopes = Scopes::<Value>::default();
-        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
-        let context = context.update_scopes(&tv_scopes);
-
-        let result = driver
-            .visit(&expr, &visitor, context)
+        let r = mel_evaluate_to_result!("path_element(\"one/two/three\", -1)")
             .expect("Could not interpret");
-
         assert_matches!(
-            result.val, Some(Value::String(s)) if s == "three"
+            r, Value::String(s) if s == "three"
         );
     }
 
     #[test]
     fn test_interp_function_call_path_element_out_of_bounds() {
-        let expr = "path_element(\"one/two/three\", 4)";
-
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-
-        let b = Path_ElementBuiltin {};
-
-        let mut context = MelAnalysisContext::default();
-
-        context = context.update_scopes(&context.scopes.insert(
-            &b.name(),
-            Function(
-                b.name(),
-                b.return_type_calculator(),
-                b.args_type_checker(),
-                || None,
-            ),
-        ));
-
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer::default();
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get the analyzed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-
-        let tv_scopes = Scopes::<Value>::default();
-        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
-        let context = context.update_scopes(&tv_scopes);
-
-        let result = driver
-            .visit(&expr, &visitor, context)
+        let r = mel_evaluate_to_result!("path_element(\"one/two/three\", 4)")
             .expect_err("Could interpret call to path_elements with invalid arguments");
-
-        let runtime_error = match *result.error {
+        let runtime_error = match *r.error {
             InterpError::BuiltinError(be) => *be,
             _ => panic!("Expected BuiltinError, but didn't get one"),
         };
 
         assert_matches!(runtime_error,
-            BuiltinInterpError::RuntimeError(s)
-            if s == "Index 4 is out of bounds (max 3)")
+                BuiltinInterpError::RuntimeError(s)
+                if s == "Index 4 is out of bounds (max 3)")
     }
 
     #[test]
     fn test_interp_function_call_path_element_negative_two() {
-        let expr = "path_element(\"one/two/three\", -2)";
-
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-
-        let b = Path_ElementBuiltin {};
-
-        let mut context = MelAnalysisContext::default();
-
-        context = context.update_scopes(&context.scopes.insert(
-            &b.name(),
-            Function(
-                b.name(),
-                b.return_type_calculator(),
-                b.args_type_checker(),
-                || None,
-            ),
-        ));
-
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer::default();
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get the analyzed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-
-        let tv_scopes = Scopes::<Value>::default();
-        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
-        let context = context.update_scopes(&tv_scopes);
-
-        let result = driver
-            .visit(&expr, &visitor, context)
+        let r = mel_evaluate_to_result!("path_element(\"one/two/three\", -2)")
             .expect_err("Could interpret call to path_elements with invalid arguments");
-
-        let runtime_error = match *result.error {
+        let runtime_error = match *r.error {
             InterpError::BuiltinError(be) => *be,
             _ => panic!("Expected BuiltinError, but didn't get one"),
         };
 
         assert_matches!(runtime_error,
-            BuiltinInterpError::RuntimeError(s)
-            if s == "Index -2 is less than 0 and not -1")
+                BuiltinInterpError::RuntimeError(s)
+                if s == "Index -2 is less than 0 and not -1")
     }
 
     #[test]
     fn test_interp_function_call_path_elements_all() {
-        let expr = "path_elements(\"one/two/three\", 0, 3)";
-
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-
-        let b = Path_ElementsBuiltin {};
-
-        let mut context = MelAnalysisContext::default();
-
-        context = context.update_scopes(&context.scopes.insert(
-            &b.name(),
-            Function(
-                b.name(),
-                b.return_type_calculator(),
-                b.args_type_checker(),
-                || None,
-            ),
-        ));
-
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer::default();
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get the analyzed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-
-        let tv_scopes = Scopes::<Value>::default();
-        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
-        let context = context.update_scopes(&tv_scopes);
-
-        let result = driver
-            .visit(&expr, &visitor, context)
+        let r = mel_evaluate_to_result!("path_elements(\"one/two/three\", 0, 3)")
             .expect("Could not interpret");
-
         assert_matches!(
-            result.val,
-            Some(Value::String(s)) if s == "one/two/three"
-        );
+            r,
+            Value::String(s) if s == "one/two/three"
+        )
     }
 
     #[test]
     fn test_interp_function_call_path_elements_some() {
-        let expr = "path_elements(\"one/two/three\", 1, 2)";
-
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-
-        let b = Path_ElementsBuiltin {};
-
-        let mut context = MelAnalysisContext::default();
-
-        context = context.update_scopes(&context.scopes.insert(
-            &b.name(),
-            Function(
-                b.name(),
-                b.return_type_calculator(),
-                b.args_type_checker(),
-                || None,
-            ),
-        ));
-
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer::default();
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get the analyzed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-
-        let tv_scopes = Scopes::<Value>::default();
-        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
-        let context = context.update_scopes(&tv_scopes);
-
-        let result = driver
-            .visit(&expr, &visitor, context)
+        let r = mel_evaluate_to_result!("path_elements(\"one/two/three\", 1, 2)")
             .expect("Could not interpret");
-
         assert_matches!(
-            result.val,
-            Some(Value::String(s)) if s == "two/three"
-        );
+            r,
+            Value::String(s) if s == "two/three"
+        )
     }
 
     #[test]
     fn test_interp_function_call_path_elements_last() {
-        let expr = "path_elements(\"one/two/three\", 2, 2)";
-
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-
-        let b = Path_ElementsBuiltin {};
-
-        let mut context = MelAnalysisContext::default();
-
-        context = context.update_scopes(&context.scopes.insert(
-            &b.name(),
-            Function(
-                b.name(),
-                b.return_type_calculator(),
-                b.args_type_checker(),
-                || None,
-            ),
-        ));
-
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer::default();
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get the analyzed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-
-        let tv_scopes = Scopes::<Value>::default();
-        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
-        let context = context.update_scopes(&tv_scopes);
-
-        let result = driver
-            .visit(&expr, &visitor, context)
+        let r = mel_evaluate_to_result!("path_elements(\"one/two/three\", 2, 2)")
             .expect("Could not interpret");
 
         assert_matches!(
-            result.val,
-            Some(Value::String(s)) if s == "three"
+            r,
+            Value::String(s) if s == "three"
         );
     }
 
     #[test]
     fn test_interp_function_call_path_elements_error() {
-        let expr = "path_elements(\"one/two/three\", 3, 2)";
+        let r = mel_evaluate_to_result!("path_elements(\"one/two/three\", 3, 2)")
+            .expect_err("Could not interpret");
 
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-
-        let b = Path_ElementsBuiltin {};
-
-        let mut context = MelAnalysisContext::default();
-
-        context = context.update_scopes(&context.scopes.insert(
-            &b.name(),
-            Function(
-                b.name(),
-                b.return_type_calculator(),
-                b.args_type_checker(),
-                || None,
-            ),
-        ));
-
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer::default();
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get the analyzed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-
-        let tv_scopes = Scopes::<Value>::default();
-        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
-        let context = context.update_scopes(&tv_scopes);
-
-        let result = driver
-            .visit(&expr, &visitor, context)
-            .expect_err("Could interpret call to path_elements with invalid arguments");
-
-        let runtime_error = match *result.error {
+        let runtime_error = match *r.error {
             InterpError::BuiltinError(be) => *be,
             _ => panic!("Expected BuiltinError, but didn't get one"),
         };
 
         assert_matches!(runtime_error,
-            BuiltinInterpError::RuntimeError(s)
-            if s == "Cannot access elements from 3 to 2 -- out of order")
+                BuiltinInterpError::RuntimeError(s)
+                if s == "Cannot access elements from 3 to 2 -- out of order")
     }
 
     #[test]
     fn test_interp_function_call_match_found() {
-        let expr = "match(\"testingable\", \"ti.*able\")";
-
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-
-        let b = MatchBuiltin {};
-
-        let mut context = MelAnalysisContext::default();
-
-        context = context.update_scopes(&context.scopes.insert(
-            &b.name(),
-            Function(
-                b.name(),
-                b.return_type_calculator(),
-                b.args_type_checker(),
-                || None,
-            ),
-        ));
-
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer::default();
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get the analyzed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-
-        let tv_scopes = Scopes::<Value>::default();
-        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
-        let context = context.update_scopes(&tv_scopes);
-
-        let result = driver
-            .visit(&expr, &visitor, context)
+        let r = mel_evaluate_to_result!("match(\"testingable\", \"ti.*able\")")
             .expect("Could not interpret");
 
         assert_matches!(
-            result.val,
-            Some(Value::String(s)) if s == "tingable"
-        );
+            r,
+            Value::String(s) if s == "tingable"
+        )
     }
 
     #[test]
     fn test_interp_function_call_match_not_found() {
-        let expr = "match(\"testingable\", \"ta.*able\")";
-
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-
-        let b = MatchBuiltin {};
-
-        let mut context = MelAnalysisContext::default();
-
-        context = context.update_scopes(&context.scopes.insert(
-            &b.name(),
-            Function(
-                b.name(),
-                b.return_type_calculator(),
-                b.args_type_checker(),
-                || None,
-            ),
-        ));
-
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer::default();
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get the analyzed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-
-        let tv_scopes = Scopes::<Value>::default();
-        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
-        let context = context.update_scopes(&tv_scopes);
-
-        let result = driver
-            .visit(&expr, &visitor, context)
+        let r = mel_evaluate_to_result!("match(\"testingable\", \"ta.*able\")")
             .expect("Could not interpret");
 
         assert_matches!(
-            result.val,
-            Some( Value::String(s),
-            ) if s.is_empty()
+            r,
+            Value::String(s)
+            if s.is_empty()
         );
     }
 
     #[test]
     fn test_interp_function_call_match_invalid_regular_expression() {
-        let expr = "match(\"testingable\", \"*able\")";
+        let r = mel_evaluate_to_result!("match(\"testingable\", \"*able\")")
+            .expect_err("Could interpret");
 
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-
-        let b = MatchBuiltin {};
-
-        let mut context = MelAnalysisContext::default();
-
-        context = context.update_scopes(&context.scopes.insert(
-            &b.name(),
-            Function(
-                b.name(),
-                b.return_type_calculator(),
-                b.args_type_checker(),
-                || None,
-            ),
-        ));
-
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer::default();
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get the analyzed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-
-        let tv_scopes = Scopes::<Value>::default();
-        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
-        let context = context.update_scopes(&tv_scopes);
-
-        let result = driver
-            .visit(&expr, &visitor, context)
-            .expect_err("Could interpret call to path_elements with invalid arguments");
-
-        let runtime_error = match *result.error {
+        let runtime_error = match *r.error {
             InterpError::BuiltinError(be) => *be,
             _ => panic!("Expected BuiltinError, but didn't get one"),
         };
 
         assert_matches!(runtime_error,
-            BuiltinInterpError::RuntimeError(s)
-            if s.ends_with("is not a valid regular expression"))
+                BuiltinInterpError::RuntimeError(s)
+                if s.ends_with("is not a valid regular expression"))
     }
 
     #[test]
     fn test_interp_function_call_match_replace_found() {
-        let expr = "match_replace(\"testingable\", \"ti.*able\", \"REPLACE\")";
-
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-
-        let b = Match_ReplaceBuiltin {};
-
-        let mut context = MelAnalysisContext::default();
-
-        context = context.update_scopes(&context.scopes.insert(
-            &b.name(),
-            Function(
-                b.name(),
-                b.return_type_calculator(),
-                b.args_type_checker(),
-                || None,
-            ),
-        ));
-
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer::default();
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get the analyzed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-
-        let tv_scopes = Scopes::<Value>::default();
-        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
-        let context = context.update_scopes(&tv_scopes);
-
-        let result = driver
-            .visit(&expr, &visitor, context)
-            .expect("Could not interpret");
+        let r =
+            mel_evaluate_to_result!("match_replace(\"testingable\", \"ti.*able\", \"REPLACE\")")
+                .expect("Could not interpret");
 
         assert_matches!(
-            result.val,
-            Some( Value::String(s),
-            ) if s == "tesREPLACE"
+            r,
+             Value::String(s)
+            if s == "tesREPLACE"
         );
     }
 
     #[test]
     fn test_interp_function_call_match_replace_not_found() {
-        let expr = "match_replace(\"testingable\", \"ta.*able\", \"REPLACE\")";
-
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-
-        let b = Match_ReplaceBuiltin {};
-
-        let mut context = MelAnalysisContext::default();
-
-        context = context.update_scopes(&context.scopes.insert(
-            &b.name(),
-            Function(
-                b.name(),
-                b.return_type_calculator(),
-                b.args_type_checker(),
-                || None,
-            ),
-        ));
-
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer::default();
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get the analyzed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-
-        let tv_scopes = Scopes::<Value>::default();
-        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
-        let context = context.update_scopes(&tv_scopes);
-
-        let result = driver
-            .visit(&expr, &visitor, context)
-            .expect("Could not interpret");
+        let r =
+            mel_evaluate_to_result!("match_replace(\"testingable\", \"ta.*able\", \"REPLACE\")")
+                .expect("Could not interpret");
 
         assert_matches!(
-            result.val,
-            Some(Value::String(s),
-            ) if s == "testingable"
+            r,
+            Value::String(s)
+            if s == "testingable"
         );
     }
 
     #[test]
     fn test_interp_function_call_match_replace_invalid_regular_expression() {
-        let expr = "match_replace(\"testingable\", \"*able\", \"REPLACE\")";
+        let r = mel_evaluate_to_result!("match_replace(\"testingable\", \"*able\", \"REPLACE\")")
+            .expect_err("Could interpret");
 
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-
-        let b = Match_ReplaceBuiltin {};
-
-        let mut context = MelAnalysisContext::default();
-
-        context = context.update_scopes(&context.scopes.insert(
-            &b.name(),
-            Function(
-                b.name(),
-                b.return_type_calculator(),
-                b.args_type_checker(),
-                || None,
-            ),
-        ));
-
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer::default();
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get the analyzed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-
-        let tv_scopes = Scopes::<Value>::default();
-        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
-        let context = context.update_scopes(&tv_scopes);
-
-        let result = driver
-            .visit(&expr, &visitor, context)
-            .expect_err("Could interpret call to path_elements with invalid arguments");
-
-        let runtime_error = match *result.error {
+        let runtime_error = match *r.error {
             InterpError::BuiltinError(be) => *be,
             _ => panic!("Expected BuiltinError, but didn't get one"),
         };
 
         assert_matches!(runtime_error,
-            BuiltinInterpError::RuntimeError(s)
-            if s.ends_with("is not a valid regular expression"))
+                BuiltinInterpError::RuntimeError(s)
+                if s.ends_with("is not a valid regular expression"))
     }
 
     #[test]
     fn test_interp_function_call_add_query_add() {
-        let expr = "add_query(\"a=b&c\", \"d\", \"e\")";
-
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-
-        let b = Add_QueryBuiltin {};
-
-        let mut context = MelAnalysisContext::default();
-
-        context = context.update_scopes(&context.scopes.insert(
-            &b.name(),
-            Function(
-                b.name(),
-                b.return_type_calculator(),
-                b.args_type_checker(),
-                || None,
-            ),
-        ));
-
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer::default();
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get the analyzed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-
-        let tv_scopes = Scopes::<Value>::default();
-        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
-        let context = context.update_scopes(&tv_scopes);
-
-        let result = driver
-            .visit(&expr, &visitor, context)
+        let r = mel_evaluate_to_result!("add_query(\"a=b&c\", \"d\", \"e\")")
             .expect("Could not interpret");
 
         assert_matches!(
-            result.val,
-            Some( Value::String(s),
-            ) if s == "a=b&c&d=e"
+            r,
+             Value::String(s)
+            if s == "a=b&c&d=e"
         );
     }
 
     #[test]
     fn test_interp_function_call_add_query_update() {
-        let expr = "add_query(\"a=b&c&d=dee\", \"c\", \"xx\")";
-
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-
-        let b = Add_QueryBuiltin {};
-
-        let mut context = MelAnalysisContext::default();
-
-        context = context.update_scopes(&context.scopes.insert(
-            &b.name(),
-            Function(
-                b.name(),
-                b.return_type_calculator(),
-                b.args_type_checker(),
-                || None,
-            ),
-        ));
-
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer::default();
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get the analyzed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-
-        let tv_scopes = Scopes::<Value>::default();
-        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
-        let context = context.update_scopes(&tv_scopes);
-
-        let result = driver
-            .visit(&expr, &visitor, context)
+        let r = mel_evaluate_to_result!("add_query(\"a=b&c&d=dee\", \"c\", \"xx\")")
             .expect("Could not interpret");
 
         assert_matches!(
-            result.val,
-            Some( Value::String(s),
-            ) if s == "a=b&c=xx&d=dee"
+            r,
+             Value::String(s)
+            if s == "a=b&c=xx&d=dee"
         );
     }
 
     #[test]
     fn test_interp_function_call_add_query_update_empty() {
-        let expr = "add_query(\"a=b&c&d=dee\", \"a\", \"\")";
-
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-
-        let b = Add_QueryBuiltin {};
-
-        let mut context = MelAnalysisContext::default();
-
-        context = context.update_scopes(&context.scopes.insert(
-            &b.name(),
-            Function(
-                b.name(),
-                b.return_type_calculator(),
-                b.args_type_checker(),
-                || None,
-            ),
-        ));
-
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer::default();
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get the analyzed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-
-        let tv_scopes = Scopes::<Value>::default();
-        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
-        let context = context.update_scopes(&tv_scopes);
-
-        let result = driver
-            .visit(&expr, &visitor, context)
+        let r = mel_evaluate_to_result!("add_query(\"a=b&c&d=dee\", \"a\", \"\")")
             .expect("Could not interpret");
 
         assert_matches!(
-            result.val,
-            Some( Value::String(s),
-            ) if s == "a&c&d=dee"
+            r,
+             Value::String(s)
+            if s == "a&c&d=dee"
         );
     }
 
     #[test]
     fn test_interp_function_call_add_query_multi_add() {
-        let expr = "add_query_multi(\"a=b&c&d=d\", \"a,c=,e=eee,f=ffff\")";
-
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-
-        let b = Add_Query_MultiBuiltin {};
-
-        let mut context = MelAnalysisContext::default();
-
-        context = context.update_scopes(&context.scopes.insert(
-            &b.name(),
-            Function(
-                b.name(),
-                b.return_type_calculator(),
-                b.args_type_checker(),
-                || None,
-            ),
-        ));
-
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer::default();
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get the analyzed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-
-        let tv_scopes = Scopes::<Value>::default();
-        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
-        let context = context.update_scopes(&tv_scopes);
-
-        let result = driver
-            .visit(&expr, &visitor, context)
+        let r = mel_evaluate_to_result!("add_query_multi(\"a=b&c&d=d\", \"a,c=,e=eee,f=ffff\")")
             .expect("Could not interpret");
 
         assert_matches!(
-            result.val,
-            Some(
-                Value::String(s),
-            ) if s == "a=b&c&d=d&e=eee&f=ffff"
+            r,
+
+                Value::String(s)
+            if s == "a=b&c&d=d&e=eee&f=ffff"
         );
     }
 
     #[test]
     fn test_interp_function_call_add_query_multi_update() {
-        let expr = "add_query_multi(\"a=b&c&d=d\", \"a=aa,c=cc,d=\")";
-
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-
-        let b = Add_Query_MultiBuiltin {};
-
-        let mut context = MelAnalysisContext::default();
-
-        context = context.update_scopes(&context.scopes.insert(
-            &b.name(),
-            Function(
-                b.name(),
-                b.return_type_calculator(),
-                b.args_type_checker(),
-                || None,
-            ),
-        ));
-
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer::default();
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get the analyzed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-
-        let tv_scopes = Scopes::<Value>::default();
-        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
-        let context = context.update_scopes(&tv_scopes);
-
-        let result = driver
-            .visit(&expr, &visitor, context)
+        let r = mel_evaluate_to_result!("add_query_multi(\"a=b&c&d=d\", \"a=aa,c=cc,d=\")")
             .expect("Could not interpret");
 
         assert_matches!(
-            result.val,
-            Some( Value::String(s),
-           ) if s == "a=aa&c=cc&d=d"
+            r,
+             Value::String(s)
+           if s == "a=aa&c=cc&d=d"
         );
     }
 
     // add_query_multi("/p?a=1", "a=9,b=2")
     #[test]
     fn test_interp_function_call_add_query_multi_blockcast() {
-        let expr = "add_query_multi(\"a=1\", \"a=9,b=2\")";
-
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-
-        let b = Add_Query_MultiBuiltin {};
-
-        let mut context = MelAnalysisContext::default();
-
-        context = context.update_scopes(&context.scopes.insert(
-            &b.name(),
-            Function(
-                b.name(),
-                b.return_type_calculator(),
-                b.args_type_checker(),
-                || None,
-            ),
-        ));
-
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer::default();
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get the analyzed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-
-        let tv_scopes = Scopes::<Value>::default();
-        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
-        let context = context.update_scopes(&tv_scopes);
-
-        let result = driver
-            .visit(&expr, &visitor, context)
+        let r = mel_evaluate_to_result!("add_query_multi(\"a=1\", \"a=9,b=2\")")
             .expect("Could not interpret");
 
         assert_matches!(
-            result.val,
-            Some( Value::String(s),
-           ) if s == "a=9&b=2"
+            r,
+             Value::String(s)
+           if s == "a=9&b=2"
         );
     }
 
     #[test]
     fn test_interp_function_call_remove_query() {
-        let expr = "remove_query(\"a=b&c&d=d\", \"a\")";
-
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-
-        let b = Remove_QueryBuiltin {};
-
-        let mut context = MelAnalysisContext::default();
-
-        context = context.update_scopes(&context.scopes.insert(
-            &b.name(),
-            Function(
-                b.name(),
-                b.return_type_calculator(),
-                b.args_type_checker(),
-                || None,
-            ),
-        ));
-
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer::default();
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get the analyzed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-
-        let tv_scopes = Scopes::<Value>::default();
-        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
-        let context = context.update_scopes(&tv_scopes);
-
-        let result = driver
-            .visit(&expr, &visitor, context)
+        let r = mel_evaluate_to_result!("remove_query(\"a=b&c&d=d\", \"a\")")
             .expect("Could not interpret");
 
         assert_matches!(
-            result.val,
-            Some( Value::String(s),
-            ) if s == "c&d=d"
+            r,
+             Value::String(s)
+            if s == "c&d=d"
         );
     }
 
     #[test]
     fn test_interp_function_call_remove_query_middle() {
-        let expr = "remove_query(\"a=b&c&d=d\", \"c\")";
-
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-
-        let b = Remove_QueryBuiltin {};
-
-        let mut context = MelAnalysisContext::default();
-
-        context = context.update_scopes(&context.scopes.insert(
-            &b.name(),
-            Function(
-                b.name(),
-                b.return_type_calculator(),
-                b.args_type_checker(),
-                || None,
-            ),
-        ));
-
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer::default();
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get the analyzed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-
-        let tv_scopes = Scopes::<Value>::default();
-        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
-        let context = context.update_scopes(&tv_scopes);
-
-        let result = driver
-            .visit(&expr, &visitor, context)
+        let r = mel_evaluate_to_result!("remove_query(\"a=b&c&d=d\", \"c\")")
             .expect("Could not interpret");
 
         assert_matches!(
-            result.val,
-            Some( Value::String(s),
-            ) if s == "a=b&d=d"
+            r,
+             Value::String(s)
+            if s == "a=b&d=d"
         );
     }
 
     #[test]
     fn test_interp_function_call_remove_query_not_found() {
-        let expr = "remove_query(\"a=b&c&d=d\", \"f\")";
-
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-
-        let b = Remove_QueryBuiltin {};
-
-        let mut context = MelAnalysisContext::default();
-
-        context = context.update_scopes(&context.scopes.insert(
-            &b.name(),
-            Function(
-                b.name(),
-                b.return_type_calculator(),
-                b.args_type_checker(),
-                || None,
-            ),
-        ));
-
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer::default();
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get the analyzed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-
-        let tv_scopes = Scopes::<Value>::default();
-        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
-        let context = context.update_scopes(&tv_scopes);
-
-        let result = driver
-            .visit(&expr, &visitor, context)
+        let r = mel_evaluate_to_result!("remove_query(\"a=b&c&d=d\", \"f\")")
             .expect("Could not interpret");
 
         assert_matches!(
-            result.val,
-            Some(
-                Value::String(s),
-            ) if s == "a=b&c&d=d"
+            r,
+
+                Value::String(s)
+            if s == "a=b&c&d=d"
         );
     }
 
     #[test]
     fn test_interp_function_call_remove_query_multi() {
-        let expr = "remove_query_multi(\"a=b&c&d=d\", \"a,c\")";
-
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-
-        let b = Remove_Query_MultiBuiltin {};
-
-        let mut context = MelAnalysisContext::default();
-
-        context = context.update_scopes(&context.scopes.insert(
-            &b.name(),
-            Function(
-                b.name(),
-                b.return_type_calculator(),
-                b.args_type_checker(),
-                || None,
-            ),
-        ));
-
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer::default();
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get the analyzed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-
-        let tv_scopes = Scopes::<Value>::default();
-        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
-        let context = context.update_scopes(&tv_scopes);
-
-        let result = driver
-            .visit(&expr, &visitor, context)
+        let r = mel_evaluate_to_result!("remove_query_multi(\"a=b&c&d=d\", \"a,c\")")
             .expect("Could not interpret");
 
         assert_matches!(
-            result.val,
-            Some(Value::String(s),
-            ) if s == "d=d"
+            r,
+            Value::String(s)
+            if s == "d=d"
         );
     }
 
     #[test]
     fn test_interp_function_call_remove_query_multi_missing() {
-        let expr = "remove_query_multi(\"a=b&c&d=d\", \"a,c,e\")";
-
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-
-        let b = Remove_Query_MultiBuiltin {};
-
-        let mut context = MelAnalysisContext::default();
-
-        context = context.update_scopes(&context.scopes.insert(
-            &b.name(),
-            Function(
-                b.name(),
-                b.return_type_calculator(),
-                b.args_type_checker(),
-                || None,
-            ),
-        ));
-
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer::default();
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get the analyzed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-
-        let tv_scopes = Scopes::<Value>::default();
-        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
-        let context = context.update_scopes(&tv_scopes);
-
-        let result = driver
-            .visit(&expr, &visitor, context)
+        let r = mel_evaluate_to_result!("remove_query_multi(\"a=b&c&d=d\", \"a,c,e\")")
             .expect("Could not interpret");
 
         assert_matches!(
-            result.val,
-            Some( Value::String(s),
-            ) if s == "d=d"
+            r,
+             Value::String(s)
+            if s == "d=d"
         );
     }
 
     #[test]
     fn test_interp_function_call_remove_query_multi_all() {
-        let expr = "remove_query_multi(\"a=b&c&d=d\", \"a,c,d\")";
-
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-
-        let b = Remove_Query_MultiBuiltin {};
-
-        let mut context = MelAnalysisContext::default();
-
-        context = context.update_scopes(&context.scopes.insert(
-            &b.name(),
-            Function(
-                b.name(),
-                b.return_type_calculator(),
-                b.args_type_checker(),
-                || None,
-            ),
-        ));
-
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer::default();
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get the analyzed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-
-        let tv_scopes = Scopes::<Value>::default();
-        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
-        let context = context.update_scopes(&tv_scopes);
-
-        let result = driver
-            .visit(&expr, &visitor, context)
+        let r = mel_evaluate_to_result!("remove_query_multi(\"a=b&c&d=d\", \"a,c,d\")")
             .expect("Could not interpret");
 
         assert_matches!(
-            result.val,
-            Some( Value::String(s),
-            ) if s.is_empty()
+            r,
+             Value::String(s)
+            if s.is_empty()
         );
     }
 
     #[test]
     fn test_interp_function_call_keep_query_multi() {
-        let expr = "keep_query_multi(\"a=b&c&d=d\", \"a,c,d\")";
-
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-
-        let b = Keep_Query_MultiBuiltin {};
-
-        let mut context = MelAnalysisContext::default();
-
-        context = context.update_scopes(&context.scopes.insert(
-            &b.name(),
-            Function(
-                b.name(),
-                b.return_type_calculator(),
-                b.args_type_checker(),
-                || None,
-            ),
-        ));
-
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer::default();
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get the analyzed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-
-        let tv_scopes = Scopes::<Value>::default();
-        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
-        let context = context.update_scopes(&tv_scopes);
-
-        let result = driver
-            .visit(&expr, &visitor, context)
+        let r = mel_evaluate_to_result!("keep_query_multi(\"a=b&c&d=d\", \"a,c,d\")")
             .expect("Could not interpret");
 
         assert_matches!(
-            result.val,
-            Some( Value::String(s),
-            ) if s == "a=b&c&d=d"
+            r,
+             Value::String(s)
+            if s == "a=b&c&d=d"
         );
     }
 
     #[test]
     fn test_interp_function_call_keep_query_multi_some() {
-        let expr = "keep_query_multi(\"a=b&c&d=d\", \"d,a\")";
-
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-
-        let b = Keep_Query_MultiBuiltin {};
-
-        let mut context = MelAnalysisContext::default();
-
-        context = context.update_scopes(&context.scopes.insert(
-            &b.name(),
-            Function(
-                b.name(),
-                b.return_type_calculator(),
-                b.args_type_checker(),
-                || None,
-            ),
-        ));
-
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer::default();
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get the analyzed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-
-        let tv_scopes = Scopes::<Value>::default();
-        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
-        let context = context.update_scopes(&tv_scopes);
-
-        let result = driver
-            .visit(&expr, &visitor, context)
+        let r = mel_evaluate_to_result!("keep_query_multi(\"a=b&c&d=d\", \"d,a\")")
             .expect("Could not interpret");
 
         assert_matches!(
-            result.val,
-            Some( Value::String(s),
-            ) if s == "a=b&d=d"
+            r,
+             Value::String(s)
+            if s == "a=b&d=d"
         );
     }
 
     #[test]
     fn test_interp_function_call_keep_query_multi_none() {
-        let expr = "keep_query_multi(\"a=b&c&d=d\", \"\")";
-
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-
-        let b = Keep_Query_MultiBuiltin {};
-
-        let mut context = MelAnalysisContext::default();
-
-        context = context.update_scopes(&context.scopes.insert(
-            &b.name(),
-            Function(
-                b.name(),
-                b.return_type_calculator(),
-                b.args_type_checker(),
-                || None,
-            ),
-        ));
-
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer::default();
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get the analyzed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-
-        let tv_scopes = Scopes::<Value>::default();
-        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
-        let context = context.update_scopes(&tv_scopes);
-
-        let result = driver
-            .visit(&expr, &visitor, context)
+        let r = mel_evaluate_to_result!("keep_query_multi(\"a=b&c&d=d\", \"\")")
             .expect("Could not interpret");
 
         assert_matches!(
-            result.val,
-            Some( Value::String(s),
-            ) if s.is_empty()
+            r,
+             Value::String(s) if s.is_empty()
         );
     }
 
     #[test]
     fn test_interp_function_call_upper() {
-        let expr = "upper(\"abcd\")";
-
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-
-        let b = UpperBuiltin {};
-
-        let mut context = MelAnalysisContext::default();
-
-        context = context.update_scopes(&context.scopes.insert(
-            &b.name(),
-            Function(
-                b.name(),
-                b.return_type_calculator(),
-                b.args_type_checker(),
-                || None,
-            ),
-        ));
-
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer::default();
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get the analyzed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-
-        let tv_scopes = Scopes::<Value>::default();
-        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
-        let context = context.update_scopes(&tv_scopes);
-
-        let result = driver
-            .visit(&expr, &visitor, context)
-            .expect("Could not interpret");
+        let r = mel_evaluate_to_result!("upper(\"abcd\")").expect("Could not interpret");
 
         assert_matches!(
-            result.val,
-            Some( Value::String(s),
-            ) if s == "ABCD"
+            r,
+             Value::String(s)
+            if s == "ABCD"
         );
     }
 
     #[test]
     fn test_interp_function_call_lower() {
-        let expr = "lower(\"AbCd\")";
-
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-
-        let b = LowerBuiltin {};
-
-        let mut context = MelAnalysisContext::default();
-
-        context = context.update_scopes(&context.scopes.insert(
-            &b.name(),
-            Function(
-                b.name(),
-                b.return_type_calculator(),
-                b.args_type_checker(),
-                || None,
-            ),
-        ));
-
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer::default();
-        let result = driver
-            .visit(&ast, &visitor, result)
-            .expect("Could not analyze");
-
-        let expr = result.expr.expect("Could not get the analyzed expression");
-
-        let driver = AstVisitorDriver {};
-        let visitor = MelInterp {};
-        let context = MelInterpContext::default();
-
-        let tv_scopes = Scopes::<Value>::default();
-        let tv_scopes = tv_scopes.insert(&b.name(), Value::Function(Arc::new(b.clone())));
-        let context = context.update_scopes(&tv_scopes);
-
-        let result = driver
-            .visit(&expr, &visitor, context)
-            .expect("Could not interpret");
+        let r = mel_evaluate_to_result!("lower(\"AbCd\")").expect("Could not interpret");
 
         assert_matches!(
-            result.val,
-            Some(
-                Value::String(s),
-            ) if s == "abcd"
+            r,
+                Value::String(s) if s == "abcd"
         );
     }
 

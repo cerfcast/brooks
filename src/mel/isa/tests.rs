@@ -18,7 +18,7 @@
 #[cfg(test)]
 pub mod test_assembler {
     use crate::mel::{
-        analysis::{MelAnalysisContext, MelTypeChecker},
+        analysis::MelTypeChecker,
         ast::AstVisitorDriver,
         compiler::compile,
         isa::program::Program,
@@ -35,29 +35,22 @@ pub mod test_assembler {
         let ast = compile_result.expect("Compilation error");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelTypeChecker {};
-        let mut context = MelAnalysisContext::default();
-        context = context.update_scopes(&builtin_function_types().into());
 
-        let result = driver
-            .visit(&ast, &visitor, context)
-            .expect("Could not analyze");
+        let tys = builtin_function_types();
+        let mut visitor = MelTypeChecker { tys: tys.into() };
+
+        let result = driver.visit(&ast, &mut visitor).expect("Could not analyze");
 
         let driver = AstVisitorDriver {};
-        let visitor = MelOptimizer::new_with_builtin_optimizers();
+        let mut visitor = MelOptimizer::new_with_builtin_optimizers();
         let result = driver
-            .visit(&ast, &visitor, result)
+            .visit(&result, &mut visitor)
             .expect("Could not analyze");
 
-        let expr = result.expr.expect("Could not get analysed expression");
-
-        let result = Program::<AbiV1, LayoutV1>::assemble(expr)
+        let result = Program::<AbiV1, LayoutV1>::assemble(result)
             .expect("Could not assemble a valid, analyzed MEL expression");
 
-        let expected = "Push: Integer: 5
-Push: Integer: 4
-Integer Add
-";
+        let expected = "Push: Integer: 9";
 
         pretty_assertions::assert_eq!(result.to_string(), expected)
     }

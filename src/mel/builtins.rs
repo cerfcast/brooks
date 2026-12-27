@@ -24,14 +24,16 @@ use brooks_macros::builtin_function;
 use crate::{
     mel::{
         analysis::{
-            BuiltinFunctionCallArgsStaticAnalyzer, BuiltinFunctionCallArgsStaticAnalyzerError,
+            Analyzed, BuiltinFunctionCallArgsStaticAnalyzer,
+            BuiltinFunctionCallArgsStaticAnalyzerError,
             BuiltinFunctionCallArgsStaticAnalyzerGenerator, BuiltinFunctionStaticAnalysis,
         },
         ast::{
-            self, Argument,
-            Expr::{self, Literal},
+            Argument,
+            Expr::{self, Constant},
         },
         interpreter::interpret::BuiltinInterpretableFunction,
+        optimize::CompiledConstant,
         types::{
             BuiltinFunctionCallArgsTypeCheckerGenerator,
             BuiltinFunctionCallPolymorphicArgsTypeChecker,
@@ -230,25 +232,27 @@ pub(crate) struct BuiltinFunctionIpStaticAnalyzer {}
 impl BuiltinFunctionCallArgsStaticAnalyzer for BuiltinFunctionIpStaticAnalyzer {
     fn analyze(
         &self,
-        args: &[Argument<()>],
-    ) -> Result<Vec<Argument<()>>, BuiltinFunctionCallArgsStaticAnalyzerError> {
+        args: &[Argument<Analyzed>],
+    ) -> Result<Vec<Argument<Analyzed>>, BuiltinFunctionCallArgsStaticAnalyzerError> {
         let mut args = args.to_vec();
-        if let Expr::Literal(ast::Literal::String(raw_ip_str), text_location, _) = &args[0].expr {
-            let (parsed_ip, parsed_nm) =
-                parse_ip_and_netmask(&raw_ip_str.literal).map_err(|e| {
-                    BuiltinFunctionCallArgsStaticAnalyzerError::Syntax(e.to_string().into())
-                })?;
+        if let Expr::Constant(CompiledConstant::String(raw_ip_str), text_location, _) =
+            &args[0].expr
+        {
+            let (parsed_ip, parsed_nm) = parse_ip_and_netmask(raw_ip_str).map_err(|e| {
+                BuiltinFunctionCallArgsStaticAnalyzerError::Syntax(e.to_string().into())
+            })?;
 
             args[0] = Argument {
-                expr: Literal(
-                    ast::Literal::IPAddress(ast::IPAddressLiteral {
-                        literal: parsed_ip,
-                        nm: parsed_nm,
-                    }),
+                expr: Constant(
+                    CompiledConstant::IPAddress((parsed_ip, parsed_nm)),
                     text_location.clone(),
-                    (),
+                    Analyzed {
+                        tipe: Type::IPAddress,
+                    },
                 ),
-                aug: (),
+                aug: Analyzed {
+                    tipe: Type::IPAddress,
+                },
                 location: text_location.clone(),
             };
         }
@@ -293,26 +297,25 @@ pub(crate) struct BuiltinFunctionRegexStaticAnalyzer {}
 impl BuiltinFunctionCallArgsStaticAnalyzer for BuiltinFunctionRegexStaticAnalyzer {
     fn analyze(
         &self,
-        args: &[Argument<()>],
-    ) -> Result<Vec<Argument<()>>, BuiltinFunctionCallArgsStaticAnalyzerError> {
+        args: &[Argument<Analyzed>],
+    ) -> Result<Vec<Argument<Analyzed>>, BuiltinFunctionCallArgsStaticAnalyzerError> {
         let mut args = args.to_vec();
-        if let Expr::Literal(ast::Literal::String(raw_regex_str), text_location, _) = &args[0].expr
+        if let Expr::Constant(CompiledConstant::String(raw_regex_str), text_location, _) =
+            &args[0].expr
         {
-            let parsed_regex = parse_regex(&raw_regex_str.literal).map_err(|e| {
+            let parsed_regex = parse_regex(raw_regex_str).map_err(|e| {
                 BuiltinFunctionCallArgsStaticAnalyzerError::Syntax(
                     format!("Invalid regular expression literal: {e}").into(),
                 )
             })?;
 
             args[0] = Argument {
-                expr: Literal(
-                    ast::Literal::Regex(ast::RegexLiteral {
-                        literal: parsed_regex,
-                    }),
+                expr: Constant(
+                    CompiledConstant::Regex(parsed_regex),
                     text_location.clone(),
-                    (),
+                    Analyzed { tipe: Type::Regex },
                 ),
-                aug: (),
+                aug: Analyzed { tipe: Type::Regex },
                 location: text_location.clone(),
             };
         }

@@ -22,12 +22,12 @@ use std::fmt::Debug;
 
 use crate::mel::isa::program::{Abi, Layout};
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Default)]
 pub struct AbiV1 {}
 
 impl Abi for AbiV1 {}
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Default)]
 pub struct LayoutV1 {}
 
 impl Layout for LayoutV1 {

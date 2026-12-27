@@ -25,15 +25,16 @@ use crate::{
     environment::scope::Scopes,
     mel::{
         analysis::BuiltinFunctionStaticAnalysis,
-        ast::{ComparisonOperator::NIP, RealLiteral},
+        ast::ComparisonOperator::NIP,
         interpreter::{
             error::{
-                InterpAssertion::{self, SuccessWithoutValue, TypeMismatch},
+                InterpAssertion::{self, TypeMismatch},
                 InterpError::{self, UnknownIdentifier},
                 InterpLocatableError,
             },
             values::Value,
         },
+        optimize::CompiledConstant,
     },
 };
 use crate::{
@@ -44,11 +45,9 @@ use crate::{
 use crate::mel::{
     analysis::Analyzed,
     ast::{
-        self, Argument, ArgumentList, AstVisitor, AstVisitorDriver, AstVisitorResult, BinaryExpr,
-        BinaryInfixOperator, BooleanLiteral,
+        self, AstVisitor, AstVisitorDriver, AstVisitorResult, BinaryExpr, BinaryInfixOperator,
         ComparisonOperator::{self, IP, Re},
-        FunctionCall, IPAddressLiteral, Identifier, NumberLiteral, RegexLiteral, StringLiteral,
-        TernaryExpr,
+        FunctionCall, Identifier, TernaryExpr,
     },
     types::Type,
 };
@@ -58,26 +57,17 @@ pub trait BuiltinInterpretableFunction:
 {
 }
 
-pub type MelInterpResult = Result<MelInterpContext, Box<InterpLocatableError>>;
+pub type MelInterpResult = Result<Value, Box<InterpLocatableError>>;
 
 #[derive(Debug, Default)]
 pub struct MelInterpContext {
-    pub val: Option<Value>,
     pub scopes: Scopes<Value>,
     pub log: LogMsgs,
 }
 
 impl MelInterpContext {
-    pub fn update_val(self, new: Option<Value>) -> Self {
-        MelInterpContext {
-            val: new,
-            scopes: self.scopes,
-            log: self.log,
-        }
-    }
     pub fn update_scopes(self, new: &Scopes<Value>) -> Self {
         MelInterpContext {
-            val: self.val,
             scopes: new.clone(),
             log: self.log,
         }
@@ -85,14 +75,16 @@ impl MelInterpContext {
 
     pub fn update_log(self, new: LogMsgs) -> Self {
         MelInterpContext {
-            val: self.val,
             scopes: self.scopes,
             log: new,
         }
     }
 }
 
-pub struct MelInterp {}
+#[derive(Debug, Default)]
+pub struct MelInterp {
+    pub context: MelInterpContext,
+}
 
 impl MelInterp {
     pub fn interp_ip_comparison(
@@ -354,27 +346,19 @@ impl MelInterp {
                 }
                 _ => todo!(),
             },
-            ast::BinaryInfixOperator::MemberAccess(_) => Err(InterpError::Assertion(
-                InterpAssertion::UnexpectedOperator(op.clone()).into(),
-            )
-            .into()),
         }
     }
 }
 
 macro_rules! use_log {
-    ($context:ident, $logx:expr) => {
-        match $context {
-            MelInterpContext { val, scopes, log } => {
-                let logp = $logx(log);
-                MelInterpContext {
-                    log: logp,
-                    scopes,
-                    val,
-                }
-            }
+    ($context:expr, $logx:expr) => {{
+        let MelInterpContext { scopes, log } = &$context;
+        let logp = $logx(log.clone());
+        MelInterpContext {
+            log: logp,
+            scopes: scopes.clone(),
         }
-    };
+    }};
 }
 
 #[macro_export]
@@ -390,14 +374,13 @@ macro_rules! use_constant {
     };
 }
 
-impl AstVisitor<MelInterpContext, Analyzed, Box<InterpLocatableError>> for MelInterp {
+impl AstVisitor<Value, Analyzed, Box<InterpLocatableError>> for MelInterp {
     fn visit_function_call(
-        &self,
+        &mut self,
         ast: &FunctionCall<Analyzed>,
-        context: MelInterpContext,
         driver: &AstVisitorDriver,
-    ) -> AstVisitorResult<MelInterpContext, Box<InterpLocatableError>> {
-        let context = use_log!(context, |log: LogMsgs| {
+    ) -> AstVisitorResult<Value, Box<InterpLocatableError>> {
+        self.context = use_log!(self.context, |log: LogMsgs| {
             trace_with_loc!(
                 log,
                 ast.location.clone(),
@@ -405,31 +388,9 @@ impl AstVisitor<MelInterpContext, Analyzed, Box<InterpLocatableError>> for MelIn
             )
         });
 
-        use_constant!(ast.aug.constant, ast.location, context);
+        let callee = driver.visit(&ast.callee, self)?;
 
-        let context = context.update_val(None);
-        let context = driver.visit(&ast.callee, self, context)?;
-
-        let callee_value = match &context.val {
-            Some(v) => v.clone(),
-            None => {
-                return Err(InterpLocatableError {
-                    error: InterpError::Assertion(
-                        SuccessWithoutValue(
-                            "callee".to_string(),
-                            "visit_function_call".to_string(),
-                        )
-                        .into(),
-                    )
-                    .into(),
-                    location: ast.callee.location(),
-                    context,
-                }
-                .into());
-            }
-        };
-
-        let callee_value = match callee_value {
+        let callee_value = match callee {
             Value::Function(f) => f,
             t => {
                 return Err(InterpLocatableError {
@@ -438,70 +399,39 @@ impl AstVisitor<MelInterpContext, Analyzed, Box<InterpLocatableError>> for MelIn
                     )
                     .into(),
                     location: ast.callee.location(),
-                    context,
+                    logs: self.context.log.clone(),
                 }
                 .into());
             }
         };
 
-        let context = context.update_val(None);
-        let context = self.visit_argument_list(&ast.arguments, context, driver)?;
+        let mut evaluated_arguments: Vec<Value> = vec![];
+        for arg in &ast.arguments.arguments {
+            evaluated_arguments.push(driver.visit(&arg.expr, self)?);
+        }
 
-        let argument_list_values = match &context.val {
-            Some(v) => v.clone(),
-            None => {
-                return Err(InterpLocatableError {
-                    error: InterpError::Assertion(
-                        SuccessWithoutValue(
-                            "arguments".to_string(),
-                            "visit_function_call".to_string(),
-                        )
-                        .into(),
-                    )
-                    .into(),
-                    location: ast.callee.location(),
-                    context,
-                }
-                .into());
-            }
-        };
+        let arguments = Value::Tuple(evaluated_arguments);
 
-        let argument_list_values = match argument_list_values {
-            f @ Value::Tuple(_) => f,
-            o => {
-                return Err(InterpLocatableError {
-                    error: InterpError::Assertion(
-                        InterpAssertion::TypeMismatch(ast.callee.tipe(), (&o).into()).into(),
-                    )
-                    .into(),
-                    location: ast.callee.location(),
-                    context,
-                }
-                .into());
-            }
-        };
-
-        let res = match (*callee_value).interpw(argument_list_values.clone()) {
+        let res = match (*callee_value).interpw(arguments.clone()) {
             Ok(res) => res,
             Err(e) => {
                 return Err(InterpLocatableError {
                     error: InterpError::BuiltinError(e).into(),
                     location: ast.location.clone(),
-                    context,
+                    logs: self.context.log.clone(),
                 }
                 .into());
             }
         };
-        Ok(context.update_val(Some(res)))
+        Ok(res)
     }
 
     fn visit_identifier(
-        &self,
+        &mut self,
         ast: &Identifier<Analyzed>,
-        context: MelInterpContext,
         _driver: &AstVisitorDriver,
-    ) -> AstVisitorResult<MelInterpContext, Box<InterpLocatableError>> {
-        let context = use_log!(context, |log: LogMsgs| {
+    ) -> AstVisitorResult<Value, Box<InterpLocatableError>> {
+        self.context = use_log!(self.context, |log: LogMsgs| {
             trace_with_loc!(
                 log,
                 ast.location.clone(),
@@ -509,257 +439,71 @@ impl AstVisitor<MelInterpContext, Analyzed, Box<InterpLocatableError>> for MelIn
             )
         });
 
-        let found_id = match context.scopes.lookup(&ast.identifier) {
+        let found_id = match self.context.scopes.lookup(&ast.identifier) {
             Some(v) => v,
             None => {
                 return Err(InterpLocatableError {
                     error: UnknownIdentifier(ast.identifier.clone()).into(),
                     location: ast.location.clone(),
-                    context,
+                    logs: self.context.log.clone(),
                 }
                 .into());
             }
         };
 
-        Ok(context.update_val(Some(found_id)))
-    }
-
-    fn visit_argument_list(
-        &self,
-        ast: &ArgumentList<Analyzed>,
-        context: MelInterpContext,
-        driver: &AstVisitorDriver,
-    ) -> AstVisitorResult<MelInterpContext, Box<InterpLocatableError>> {
-        let context = use_log!(context, |log: LogMsgs| {
-            trace_with_loc!(
-                log,
-                ast.location.clone(),
-                "Evaluating argument list expression"
-            )
-        });
-
-        use_constant!(ast.aug.constant, ast.location, context);
-
-        let mut context = context.update_val(None);
-
-        let mut arg_values: Vec<Value> = vec![];
-        for arg in &ast.arguments {
-            context = self.visit_argument(arg, context, driver)?;
-
-            let arg_value = match &context.val {
-                Some(v) => v.clone(),
-                None => {
-                    return Err(InterpLocatableError {
-                        error: InterpError::Assertion(
-                            SuccessWithoutValue(
-                                "argument".to_string(),
-                                "visit_function_call".to_string(),
-                            )
-                            .into(),
-                        )
-                        .into(),
-                        location: arg.location.clone(),
-                        context,
-                    }
-                    .into());
-                }
-            };
-
-            arg_values.push(arg_value.clone());
-        }
-
-        Ok(context.update_val(Some(Value::Tuple(arg_values))))
-    }
-
-    fn visit_argument(
-        &self,
-        ast: &Argument<Analyzed>,
-        context: MelInterpContext,
-        driver: &AstVisitorDriver,
-    ) -> AstVisitorResult<MelInterpContext, Box<InterpLocatableError>> {
-        let context = use_log!(context, |log: LogMsgs| {
-            trace_with_loc!(
-                log,
-                ast.location.clone(),
-                "Evaluating argument list expression"
-            )
-        });
-
-        use_constant!(ast.aug.constant, ast.location, context);
-
-        let context = context.update_val(None);
-        let context = driver.visit(&ast.expr, self, context)?;
-
-        let argument_value = match &context.val {
-            Some(v) => v.clone(),
-            None => {
-                return Err(InterpLocatableError {
-                    error: InterpError::Assertion(
-                        SuccessWithoutValue("argument".to_string(), "visit_argument".to_string())
-                            .into(),
-                    )
-                    .into(),
-                    location: ast.expr.location(),
-                    context,
-                }
-                .into());
-            }
-        };
-
-        if ast.aug.tipe != (&argument_value).into() {
-            return Err(InterpLocatableError {
-                error: InterpError::Assertion(
-                    InterpAssertion::TypeMismatch(ast.aug.tipe.clone(), (&argument_value).into())
-                        .into(),
-                )
-                .into(),
-                location: ast.location.clone(),
-                context,
-            }
-            .into());
-        }
-
-        Ok(context.update_val(Some(argument_value.clone())))
+        Ok(found_id)
     }
 
     fn visit_binary_expr(
-        &self,
+        &mut self,
         ast: &BinaryExpr<Analyzed>,
-        context: MelInterpContext,
         driver: &AstVisitorDriver,
-    ) -> AstVisitorResult<MelInterpContext, Box<InterpLocatableError>> {
-        let context = use_log!(context, |log: LogMsgs| {
+    ) -> AstVisitorResult<Value, Box<InterpLocatableError>> {
+        self.context = use_log!(self.context, |log: LogMsgs| {
             trace_with_loc!(log, ast.location.clone(), "Evaluating binary expression")
         });
+        let left = driver.visit(&ast.left, self)?;
+        let right = driver.visit(&ast.right, self)?;
 
-        use_constant!(ast.aug.constant, ast.location, context);
-
-        let context = context.update_val(None);
-        let context = driver.visit(&ast.left, self, context)?;
-
-        let left_value = match &context.val {
-            Some(v) => v.clone(),
-            None => {
-                return Err(InterpLocatableError {
-                    error: InterpError::Assertion(
-                        SuccessWithoutValue(
-                            "left_operand".to_string(),
-                            "visit_binary_expr".to_string(),
-                        )
-                        .into(),
-                    )
-                    .into(),
-                    location: ast.left.location(),
-                    context,
-                }
-                .into());
-            }
-        };
-
-        let context = context.update_val(None);
-        let context = driver.visit(&ast.right, self, context)?;
-
-        let right_value = match &context.val {
-            Some(v) => v.clone(),
-            None => {
-                return Err(InterpLocatableError {
-                    error: InterpError::Assertion(
-                        SuccessWithoutValue(
-                            "right_operand".to_string(),
-                            "visit_binary_expr".to_string(),
-                        )
-                        .into(),
-                    )
-                    .into(),
-                    location: ast.right.location(),
-                    context,
-                }
-                .into());
-            }
-        };
-
-        let result = match Self::interp_binary_expr(&ast.op, &left_value, &right_value) {
+        let result = match Self::interp_binary_expr(&ast.op, &left, &right) {
             Ok(o) => o,
             Err(e) => {
                 return Err(InterpLocatableError {
                     error: e,
                     location: ast.location.clone(),
-                    context,
+                    logs: self.context.log.clone(),
                 }
                 .into());
             }
         };
 
-        Ok(context.update_val(Some(result)))
+        Ok(result)
     }
 
-    fn visit_literal(
-        &self,
-        ast: (&ast::Literal, &TextLocation, &Analyzed),
-        context: MelInterpContext,
+    fn visit_constant(
+        &mut self,
+        ast: (&CompiledConstant, &TextLocation, &Analyzed),
         _driver: &AstVisitorDriver,
-    ) -> AstVisitorResult<MelInterpContext, Box<InterpLocatableError>> {
-        let context = use_log!(context, |log: LogMsgs| {
-            trace_with_loc!(log, ast.1.clone(), "Evaluating literal expression")
+    ) -> AstVisitorResult<Value, Box<InterpLocatableError>> {
+        self.context = use_log!(self.context, |log: LogMsgs| {
+            trace_with_loc!(log, ast.1.clone(), "Evaluating constant expression")
         });
 
-        match ast {
-            (ast::Literal::Boolean(b), _, _) => {
-                Ok(context.update_val(Some(Value::Boolean(*b == BooleanLiteral::True))))
-            }
-            (ast::Literal::Number(NumberLiteral { literal: l }), _, _) => {
-                Ok(context.update_val(Some(Value::Integer(*l))))
-            }
-            (ast::Literal::Real(RealLiteral { literal: l }), _, _) => {
-                Ok(context.update_val(Some(Value::Real(*l))))
-            }
-            (ast::Literal::String(StringLiteral { literal: s }), _, _) => {
-                Ok(context.update_val(Some(Value::String(s.clone()))))
-            }
-            (ast::Literal::Regex(RegexLiteral { literal: rl }), _, _) => {
-                Ok(context.update_val(Some(Value::Regex(rl.clone()))))
-            }
-            (ast::Literal::IPAddress(IPAddressLiteral { literal: rl, nm }), _, _) => {
-                Ok(context.update_val(Some(Value::IPAddress((*rl, *nm)))))
-            }
-        }
+        Ok(ast.0.into())
     }
 
     fn visit_ternary_expr(
-        &self,
+        &mut self,
         ast: &TernaryExpr<Analyzed>,
-        context: MelInterpContext,
         driver: &AstVisitorDriver,
-    ) -> AstVisitorResult<MelInterpContext, Box<InterpLocatableError>> {
-        let context = use_log!(context, |log: LogMsgs| {
+    ) -> AstVisitorResult<Value, Box<InterpLocatableError>> {
+        self.context = use_log!(self.context, |log: LogMsgs| {
             trace_with_loc!(log, ast.location.clone(), "Evaluating ternary expression")
         });
 
-        use_constant!(ast.aug.constant, ast.location, context);
+        let condition = driver.visit(&ast.condition, self)?;
 
-        let context = context.update_val(None);
-        let context = driver.visit(&ast.condition, self, context)?;
-
-        let condition_value = match &context.val {
-            Some(v) => v.clone(),
-            None => {
-                return Err(InterpLocatableError {
-                    error: InterpError::Assertion(
-                        SuccessWithoutValue(
-                            "condition".to_string(),
-                            "visit_ternary_expr".to_string(),
-                        )
-                        .into(),
-                    )
-                    .into(),
-                    location: ast.condition.location(),
-                    context,
-                }
-                .into());
-            }
-        };
-
-        let condition_value = match condition_value {
+        let condition_value = match condition {
             Value::Boolean(b) => b,
             e => {
                 return Err(InterpLocatableError {
@@ -768,58 +512,16 @@ impl AstVisitor<MelInterpContext, Analyzed, Box<InterpLocatableError>> for MelIn
                     )
                     .into(),
                     location: ast.location.clone(),
-                    context,
+                    logs: self.context.log.clone(),
                 }
                 .into());
             }
         };
 
-        let context = context.update_val(None);
-
-        let (context, result) = if condition_value {
-            let context = driver.visit(&ast.yes, self, context)?;
-
-            let val = match &context.val {
-                Some(v) => v.clone(),
-                None => {
-                    return Err(InterpLocatableError {
-                        error: InterpError::Assertion(
-                            SuccessWithoutValue(
-                                "true branch".to_string(),
-                                "visit_ternary_expr".to_string(),
-                            )
-                            .into(),
-                        )
-                        .into(),
-                        location: ast.condition.location(),
-                        context,
-                    }
-                    .into());
-                }
-            };
-            (context, val)
+        let result = if condition_value {
+            driver.visit(&ast.yes, self)?
         } else {
-            let context = driver.visit(&ast.no, self, context)?;
-
-            let val = match &context.val {
-                Some(v) => v.clone(),
-                None => {
-                    return Err(InterpLocatableError {
-                        error: InterpError::Assertion(
-                            SuccessWithoutValue(
-                                "false branch".to_string(),
-                                "visit_ternary_expr".to_string(),
-                            )
-                            .into(),
-                        )
-                        .into(),
-                        location: ast.condition.location(),
-                        context,
-                    }
-                    .into());
-                }
-            };
-            (context, val)
+            driver.visit(&ast.no, self)?
         };
 
         if ast.aug.tipe != (&result).into() {
@@ -829,21 +531,20 @@ impl AstVisitor<MelInterpContext, Analyzed, Box<InterpLocatableError>> for MelIn
                 )
                 .into(),
                 location: ast.location.clone(),
-                context,
+                logs: self.context.log.clone(),
             }
             .into());
         }
 
-        Ok(context.update_val(Some(result.clone())))
+        Ok(result)
     }
 
     fn visit_member_access_expr(
-        &self,
+        &mut self,
         ast: &ast::MemberAccessExpression<Analyzed>,
-        context: MelInterpContext,
         driver: &AstVisitorDriver,
-    ) -> AstVisitorResult<MelInterpContext, Box<InterpLocatableError>> {
-        let context = use_log!(context, |log: LogMsgs| {
+    ) -> AstVisitorResult<Value, Box<InterpLocatableError>> {
+        self.context = use_log!(self.context, |log: LogMsgs| {
             trace_with_loc!(
                 log,
                 ast.location.clone(),
@@ -851,28 +552,7 @@ impl AstVisitor<MelInterpContext, Analyzed, Box<InterpLocatableError>> for MelIn
             )
         });
 
-        use_constant!(ast.aug.constant, ast.location, context);
-
-        let context = driver.visit(&ast.base, self, context)?;
-
-        let base = match &context.val {
-            Some(v) => v.clone(),
-            None => {
-                return Err(InterpLocatableError {
-                    error: InterpError::Assertion(
-                        SuccessWithoutValue(
-                            "base".to_string(),
-                            "visit_member_access_expr".to_string(),
-                        )
-                        .into(),
-                    )
-                    .into(),
-                    location: ast.base.location(),
-                    context,
-                }
-                .into());
-            }
-        };
+        let base = driver.visit(&ast.base, self)?;
 
         let (base_value, base_type) = match base {
             Value::Struct(sv) => (sv.clone(), sv.tpe),
@@ -883,7 +563,7 @@ impl AstVisitor<MelInterpContext, Analyzed, Box<InterpLocatableError>> for MelIn
                     )
                     .into(),
                     location: ast.base.location(),
-                    context,
+                    logs: self.context.log.clone(),
                 }
                 .into());
             }
@@ -897,7 +577,7 @@ impl AstVisitor<MelInterpContext, Analyzed, Box<InterpLocatableError>> for MelIn
                 )
                 .into(),
                 location: ast.base.location(),
-                context,
+                logs: self.context.log.clone(),
             }
             .into());
         }
@@ -908,7 +588,7 @@ impl AstVisitor<MelInterpContext, Analyzed, Box<InterpLocatableError>> for MelIn
                 return Err(InterpLocatableError {
                     error: InterpError::UnknownField(ast.member.identifier.clone()).into(),
                     location: ast.member.location.clone(),
-                    context,
+                    logs: self.context.log.clone(),
                 })?;
             }
         };
@@ -919,7 +599,7 @@ impl AstVisitor<MelInterpContext, Analyzed, Box<InterpLocatableError>> for MelIn
                 return Err(InterpLocatableError {
                     error: InterpError::UnknownField(ast.member.identifier.clone()).into(),
                     location: ast.member.location.clone(),
-                    context,
+                    logs: self.context.log.clone(),
                 }
                 .into());
             }
@@ -933,64 +613,41 @@ impl AstVisitor<MelInterpContext, Analyzed, Box<InterpLocatableError>> for MelIn
                 )
                 .into(),
                 location: ast.member.location.clone(),
-                context,
+                logs: self.context.log.clone(),
             }
             .into());
         }
 
-        Ok(context.update_val(Some(member_value)))
+        Ok(member_value)
     }
 
     fn visit_prefix_expr(
-        &self,
+        &mut self,
         ast: &ast::PrefixExpr<Analyzed>,
-        context: MelInterpContext,
         driver: &AstVisitorDriver,
-    ) -> AstVisitorResult<MelInterpContext, Box<InterpLocatableError>> {
-        let context = use_log!(context, |log: LogMsgs| {
+    ) -> AstVisitorResult<Value, Box<InterpLocatableError>> {
+        self.context = use_log!(self.context, |log: LogMsgs| {
             trace_with_loc!(log, ast.location.clone(), "Evaluating prefix expression")
         });
 
-        use_constant!(ast.aug.constant, ast.location, context);
-
-        let context = context.update_val(None);
-        let context = driver.visit(&ast.right, self, context)?;
-
-        let right_value = match &context.val {
-            Some(v) => v.clone(),
-            None => {
-                return Err(InterpLocatableError {
-                    error: InterpError::Assertion(
-                        SuccessWithoutValue(
-                            "right_operand".to_string(),
-                            "visit_prefix_expr".to_string(),
-                        )
-                        .into(),
-                    )
-                    .into(),
-                    location: ast.right.location(),
-                    context,
-                }
-                .into());
-            }
-        };
+        let right = driver.visit(&ast.right, self)?;
 
         let result = match ast.op {
-            ast::PrefixOperator::Negation(_) => match right_value {
+            ast::PrefixOperator::Negation(_) => match right {
                 Value::Boolean(b) => Value::Boolean(!b),
                 _ => {
                     return Err(InterpLocatableError {
                         error: InterpError::Assertion(
-                            TypeMismatch(Type::Boolean, (&right_value).into()).into(),
+                            TypeMismatch(Type::Boolean, (&right).into()).into(),
                         )
                         .into(),
                         location: ast.right.location(),
-                        context,
+                        logs: self.context.log.clone(),
                     }
                     .into());
                 }
             },
         };
-        Ok(context.update_val(Some(result)))
+        Ok(result)
     }
 }
