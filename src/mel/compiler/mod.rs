@@ -20,7 +20,6 @@ use tree_sitter;
 use crate::common::TextLocation;
 use crate::mel::ast::Expr;
 use crate::mel::compiler::compile::MELCompiler;
-use crate::mel::compiler::compile::MELCompilerContext;
 use crate::mel::compiler::compile::SyntaxVisitorDriver;
 use crate::mel::compiler::error::CompileResult;
 use crate::mel::compiler::error::CompilerError;
@@ -54,7 +53,6 @@ pub fn compile(source: &str) -> CompileResult<Expr<()>> {
 
     let vd = SyntaxVisitorDriver {};
     let sd = MELCompiler::new(source);
-    let cc = MELCompilerContext::default();
 
     if result.root_node().has_error() {
         if let Some(error_node) = sd.find_error_node(result.root_node()) {
@@ -70,16 +68,6 @@ pub fn compile(source: &str) -> CompileResult<Expr<()>> {
         }
     }
 
-    let result = vd.visit(result.root_node(), &sd, cc)?;
-
-    match result {
-        MELCompilerContext::Expr(expr) => Ok(expr),
-        _ => Err(CompilerLocatableError {
-            error: CompilerError::EmptyContext,
-            location: TextLocation {
-                start: 0,
-                extent: source.len(),
-            },
-        }),
-    }
+    let result = vd.visit(result.root_node(), &sd)?;
+    Ok(result)
 }

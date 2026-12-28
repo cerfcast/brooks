@@ -22,7 +22,6 @@ use crate::common::TextLocation;
 #[derive(Debug, Clone)]
 pub enum CompilerError {
     NoSuchVisitor(String),
-    EmptyContext,
     BadGrammarElement,
     BadLiteral(String),
     InvalidRange,
@@ -40,7 +39,6 @@ impl Display for CompilerError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             CompilerError::NoSuchVisitor(e) => write!(f, "No such visitor: {e}"),
-            CompilerError::EmptyContext => write!(f, "Empty context"),
             CompilerError::BadGrammarElement => write!(f, "Bad grammar element"),
             CompilerError::BadLiteral(e) => write!(f, "Bad literal: {e}"),
             CompilerError::InvalidRange => write!(f, "Invalid range"),
