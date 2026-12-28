@@ -18,16 +18,15 @@
 //! The ABI of a MEL ISA program.
 
 use std::fmt::{Debug, Display};
-use std::marker::PhantomData;
 
 #[derive(Debug, Clone)]
-pub enum OperandTypedValue<L: Layout> {
+pub enum OperandTypedValue<'a, L: Layout + 'a> {
     Integer(i64),
-    StringRef(L::MemoryReference),
-    IdentifierRef(L::MemoryReference),
+    StringRef(L::MemoryReference<'a>),
+    IdentifierRef(L::MemoryReference<'a>),
 }
 
-impl<L: Layout> Display for OperandTypedValue<L> {
+impl<L: Layout> Display for OperandTypedValue<'_, L> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             OperandTypedValue::Integer(s) => write!(f, "Integer: {s}"),
@@ -38,11 +37,11 @@ impl<L: Layout> Display for OperandTypedValue<L> {
 }
 
 #[derive(Debug, Clone)]
-pub struct Operand<L: Layout> {
-    pub value: OperandTypedValue<L>,
+pub struct Operand<'a, L: Layout + 'a> {
+    pub value: OperandTypedValue<'a, L>,
 }
 
-impl<L: Layout> Display for Operand<L> {
+impl<L: Layout> Display for Operand<'_, L> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.value)
     }
@@ -66,12 +65,12 @@ impl Display for Operator {
 }
 
 #[derive(Debug, Clone)]
-pub struct Instruction<L: Layout> {
+pub struct Instruction<'a, L: Layout + 'a> {
     pub opcode: Operator,
-    pub operand: Option<Operand<L>>,
+    pub operand: Option<Operand<'a, L>>,
 }
 
-impl<L: Layout> Display for Instruction<L> {
+impl<L: Layout> Display for Instruction<'_, L> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match &self.operand {
             Some(operand) => write!(f, "{}: {}", self.opcode, operand),
@@ -80,42 +79,37 @@ impl<L: Layout> Display for Instruction<L> {
     }
 }
 
-pub trait Abi: Debug + Default + Clone {}
-
 pub trait LayoutReference: Debug + Display + Clone {
     type Native;
     fn to_native(&self) -> Self::Native;
 }
 
 pub trait Layout: Debug + Default + Clone {
-    type MemoryReference: LayoutReference;
+    type MemoryReference<'a>: LayoutReference
+    where
+        Self: 'a;
+}
+
+pub trait Abi: Debug + Default + Clone {
+    type Layout: Layout;
 }
 
 #[derive(Debug, Clone)]
-pub struct Program<A: Abi, L: Layout> {
-    _a: PhantomData<A>,
-    ops: Vec<Instruction<L>>,
+pub struct Program<'a, A: Abi> {
+    pub layout: &'a A::Layout,
+    pub ops: Vec<Instruction<'a, A::Layout>>,
 }
 
-impl<A: Abi, L: Layout> Program<A, L> {
+impl<'a, A: Abi> Program<'a, A> {
     #[allow(clippy::should_implement_trait)]
-    pub fn add(&self, insn: Instruction<L>) -> Self {
+    pub fn add(&self, insn: Instruction<'a, A::Layout>) -> Self {
         let mut s = self.clone();
         s.ops.push(insn);
         s
     }
 }
 
-impl<A: Abi, L: Layout> Default for Program<A, L> {
-    fn default() -> Self {
-        Self {
-            _a: Default::default(),
-            ops: vec![],
-        }
-    }
-}
-
-impl<A: Abi, L: Layout> Display for Program<A, L> {
+impl<'a, A: Abi> Display for Program<'a, A> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         for (idx, insn) in self.ops.iter().enumerate() {
             if idx != 0 {
