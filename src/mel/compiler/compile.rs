@@ -37,6 +37,7 @@ use crate::mel::ast::PrefixOperator;
 use crate::mel::ast::{Argument, BinaryInfixOperator, StringConcatOperator};
 use crate::mel::compiler::error::CompilerError;
 use crate::mel::compiler::error::CompilerLocatableError;
+use crate::mel::error::extract_path_from_pattern;
 use crate::mel::optimize::CompiledConstant;
 use crate::mel::{
     ast::{self, ArgumentList, Expr, Identifier},
@@ -139,6 +140,27 @@ pub trait SyntaxVisitor<T>: Sized {
     fn visit_mel(&self, syntax: Node, driver: &SyntaxVisitorDriver) -> SyntaxVisitorResult<T>;
 }
 
+macro_rules! expect_expr_type {
+    ($actual:expr, $expected:pat, $expected_xform:tt, $location:expr) => {
+        match $actual {
+            $expected =>
+            {
+                #[allow(unused_parens)]
+                $expected_xform
+            }
+            unexpected_type => {
+                return Err(CompilerLocatableError {
+                    error: CompilerError::UnexpectedExprType(
+                        extract_path_from_pattern(stringify!($expected)),
+                        format!("Expr::{}", unexpected_type.to_string()),
+                    ),
+                    location: $location.into(),
+                });
+            }
+        }
+    };
+}
+
 pub struct MELCompiler {
     source: String,
 }
@@ -210,18 +232,12 @@ impl SyntaxVisitor<ast::Expr<()>> for MELCompiler {
 
         walker.goto_next_sibling();
 
-        let argument_list = match _driver.visit(walker.node(), self)? {
-            Expr::ArgumentList(argument_list) => argument_list,
-            t => {
-                return Err(CompilerLocatableError {
-                    error: CompilerError::UnexpectedExprType(
-                        "ArgumentList".to_string(),
-                        t.to_string(),
-                    ),
-                    location: syntax.into(),
-                });
-            }
-        };
+        let argument_list = expect_expr_type!(
+            _driver.visit(walker.node(), self)?,
+            Expr::ArgumentList(argument_list),
+            argument_list,
+            syntax
+        );
 
         Ok(Expr::FunctionCall(Arc::new(ast::FunctionCall::<()> {
             callee,
@@ -458,18 +474,12 @@ impl SyntaxVisitor<ast::Expr<()>> for MELCompiler {
         let left = driver.visit(walker.node(), self)?;
         walker.goto_next_sibling();
 
-        let mut expr = match driver.visit(walker.node(), self)? {
-            BinaryExpr(be) => (*be).clone(),
-            t => {
-                return Err(CompilerLocatableError {
-                    error: CompilerError::UnexpectedExprType(
-                        "BinaryExpr".to_string(),
-                        t.to_string(),
-                    ),
-                    location: syntax.into(),
-                });
-            }
-        };
+        let mut expr = expect_expr_type!(
+            driver.visit(walker.node(), self)?,
+            Expr::BinaryExpr(be),
+            ((*be).clone()),
+            syntax
+        );
 
         walker.goto_next_sibling();
 
@@ -744,18 +754,12 @@ impl SyntaxVisitor<ast::Expr<()>> for MELCompiler {
 
         walker.goto_next_sibling();
 
-        let member = match driver.visit(walker.node(), self)? {
-            Expr::Identifier(id) => id,
-            t => {
-                return Err(CompilerLocatableError {
-                    error: CompilerError::UnexpectedExprType(
-                        "BinaryExpr".to_string(),
-                        t.to_string(),
-                    ),
-                    location: syntax.into(),
-                });
-            }
-        };
+        let member = expect_expr_type!(
+            driver.visit(walker.node(), self)?,
+            Expr::Identifier(id),
+            id,
+            syntax
+        );
 
         Ok(MemberAccess(Arc::new(ast::MemberAccessExpression {
             base,
