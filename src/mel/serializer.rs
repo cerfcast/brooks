@@ -18,7 +18,6 @@
 //! Serialize a MEL AST
 
 use std::fmt::Display;
-use std::sync::Arc;
 
 use crate::common::TextLocation;
 use crate::mel::ast::{
@@ -292,7 +291,7 @@ impl AstVisitor<String, Analyzed, AstTextSerializerError> for AstTextSerializer 
 
         let mut next = current.clone();
         next.context = next.context.indent();
-        result += &driver.visit(&Expr::Identifier(Arc::new(ast.member.clone())), &mut next)?;
+        result += &driver.visit(&Expr::Identifier(Box::new(ast.member.clone())), &mut next)?;
 
         result += "\n";
 

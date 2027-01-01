@@ -17,10 +17,7 @@
 
 //! Analyse a MEL expression
 
-use std::{
-    fmt::{Debug, Display},
-    sync::Arc,
-};
+use std::fmt::{Debug, Display};
 
 use crate::{
     common::TextLocation,
@@ -200,7 +197,7 @@ impl AstVisitor<Expr<Analyzed>, (), AnalysisLocatableError> for MelTypeChecker {
             params: args.clone().iter().map(|a| a.expr.tipe()).collect(),
         };
 
-        Ok(Expr::FunctionCall(Arc::new(FunctionCall {
+        Ok(Expr::FunctionCall(Box::new(FunctionCall {
             callee,
             arguments: ArgumentList {
                 arguments: args,
@@ -227,7 +224,7 @@ impl AstVisitor<Expr<Analyzed>, (), AnalysisLocatableError> for MelTypeChecker {
                 location: ast.location.clone(),
             })?;
 
-        Ok(Expr::Identifier(Arc::new(Identifier {
+        Ok(Expr::Identifier(Box::new(Identifier {
             identifier: ast.identifier.clone(),
             location: ast.location.clone(),
             aug: Analyzed { tipe: found_id },
@@ -293,7 +290,7 @@ impl AstVisitor<Expr<Analyzed>, (), AnalysisLocatableError> for MelTypeChecker {
                     location: right.location(),
                 });
             }
-            return Ok(Expr::BinaryExpr(Arc::new(BinaryExpr {
+            return Ok(Expr::BinaryExpr(Box::new(BinaryExpr {
                 left,
                 right,
                 op: ast.op.clone(),
@@ -310,7 +307,7 @@ impl AstVisitor<Expr<Analyzed>, (), AnalysisLocatableError> for MelTypeChecker {
             });
         }
 
-        Ok(Expr::BinaryExpr(Arc::new(BinaryExpr {
+        Ok(Expr::BinaryExpr(Box::new(BinaryExpr {
             left,
             right,
             op: ast.op.clone(),
@@ -362,7 +359,7 @@ impl AstVisitor<Expr<Analyzed>, (), AnalysisLocatableError> for MelTypeChecker {
             });
         }
 
-        Ok(Expr::TernaryExpr(Arc::new(TernaryExpr {
+        Ok(Expr::TernaryExpr(Box::new(TernaryExpr {
             condition,
             yes,
             no,
@@ -399,7 +396,7 @@ impl AstVisitor<Expr<Analyzed>, (), AnalysisLocatableError> for MelTypeChecker {
                     location: ast.base.location(),
                 })?;
 
-        Ok(Expr::MemberAccess(Arc::new(MemberAccessExpression {
+        Ok(Expr::MemberAccess(Box::new(MemberAccessExpression {
             base,
             oper: ast.oper.clone(),
             member: Identifier {
@@ -432,7 +429,7 @@ impl AstVisitor<Expr<Analyzed>, (), AnalysisLocatableError> for MelTypeChecker {
             });
         }
 
-        Ok(Expr::PrefixExpr(Arc::new(PrefixExpr {
+        Ok(Expr::PrefixExpr(Box::new(PrefixExpr {
             right,
             op: ast.op.clone(),
             location: ast.location.clone(),

@@ -16,7 +16,6 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 use std::collections::HashMap;
-use std::sync::Arc;
 use tree_sitter::{self, Node};
 
 use crate::common::TextLocation;
@@ -239,7 +238,7 @@ impl SyntaxVisitor<ast::Expr<()>> for MELCompiler {
             syntax
         );
 
-        Ok(Expr::FunctionCall(Arc::new(ast::FunctionCall::<()> {
+        Ok(Expr::FunctionCall(Box::new(ast::FunctionCall::<()> {
             callee,
             arguments: (*argument_list).clone(),
             location: syntax.into(),
@@ -284,7 +283,7 @@ impl SyntaxVisitor<ast::Expr<()>> for MELCompiler {
             location: syntax.into(),
             aug: (),
         };
-        Ok(Expr::Identifier(Arc::new(id)))
+        Ok(Expr::Identifier(Box::new(id)))
     }
 
     fn visit_argument(
@@ -316,7 +315,7 @@ impl SyntaxVisitor<ast::Expr<()>> for MELCompiler {
             args.push(argument);
         }
 
-        Ok(Expr::ArgumentList(Arc::new(ArgumentList {
+        Ok(Expr::ArgumentList(Box::new(ArgumentList {
             arguments: args,
             location: syntax.into(),
             aug: (),
@@ -332,7 +331,7 @@ impl SyntaxVisitor<ast::Expr<()>> for MELCompiler {
         walker.goto_first_child();
 
         if walker.node().grammar_name() == "string_concat" {
-            return Ok(Expr::BinaryExpr(Arc::new(ast::BinaryExpr {
+            return Ok(Expr::BinaryExpr(Box::new(ast::BinaryExpr {
                 left: Expr::Constant(CompiledConstant::Integer(0), syntax.into(), ()),
                 op: BinaryInfixOperator::Concat(StringConcatOperator {}),
                 right: Expr::Constant(CompiledConstant::Integer(0), syntax.into(), ()),
@@ -355,7 +354,7 @@ impl SyntaxVisitor<ast::Expr<()>> for MELCompiler {
         walker.goto_first_child();
 
         if walker.node().grammar_name() == "bang" {
-            return Ok(Expr::PrefixExpr(Arc::new(ast::PrefixExpr {
+            return Ok(Expr::PrefixExpr(Box::new(ast::PrefixExpr {
                 op: PrefixOperator::Negation(NegationOperator::Bang),
                 right: Expr::Constant(CompiledConstant::Integer(0), syntax.into(), ()),
                 aug: (),
@@ -363,7 +362,7 @@ impl SyntaxVisitor<ast::Expr<()>> for MELCompiler {
             })));
         }
         if walker.node().grammar_name() == "not" {
-            return Ok(Expr::PrefixExpr(Arc::new(ast::PrefixExpr {
+            return Ok(Expr::PrefixExpr(Box::new(ast::PrefixExpr {
                 op: PrefixOperator::Negation(NegationOperator::Not),
                 right: Expr::Constant(CompiledConstant::Integer(0), syntax.into(), ()),
                 aug: (),
@@ -385,7 +384,7 @@ impl SyntaxVisitor<ast::Expr<()>> for MELCompiler {
         walker.goto_first_child();
 
         if walker.node().grammar_name() == "and" {
-            return Ok(Expr::BinaryExpr(Arc::new(ast::BinaryExpr {
+            return Ok(Expr::BinaryExpr(Box::new(ast::BinaryExpr {
                 left: Expr::Constant(CompiledConstant::Integer(0), syntax.into(), ()),
                 op: BinaryInfixOperator::Logic(And),
                 right: Expr::Constant(CompiledConstant::Integer(0), syntax.into(), ()),
@@ -393,7 +392,7 @@ impl SyntaxVisitor<ast::Expr<()>> for MELCompiler {
                 location: syntax.into(),
             })));
         } else if walker.node().grammar_name() == "or" {
-            return Ok(Expr::BinaryExpr(Arc::new(ast::BinaryExpr {
+            return Ok(Expr::BinaryExpr(Box::new(ast::BinaryExpr {
                 left: Expr::Constant(CompiledConstant::Integer(0), syntax.into(), ()),
                 op: BinaryInfixOperator::Logic(Or),
                 right: Expr::Constant(CompiledConstant::Integer(0), syntax.into(), ()),
@@ -416,7 +415,7 @@ impl SyntaxVisitor<ast::Expr<()>> for MELCompiler {
         walker.goto_first_child();
 
         if walker.node().grammar_name() == "plus" {
-            return Ok(Expr::BinaryExpr(Arc::new(ast::BinaryExpr {
+            return Ok(Expr::BinaryExpr(Box::new(ast::BinaryExpr {
                 left: Expr::Constant(CompiledConstant::Integer(0), syntax.into(), ()),
                 op: BinaryInfixOperator::Math(Plus),
                 right: Expr::Constant(CompiledConstant::Integer(0), syntax.into(), ()),
@@ -424,7 +423,7 @@ impl SyntaxVisitor<ast::Expr<()>> for MELCompiler {
                 location: syntax.into(),
             })));
         } else if walker.node().grammar_name() == "minus" {
-            return Ok(Expr::BinaryExpr(Arc::new(ast::BinaryExpr {
+            return Ok(Expr::BinaryExpr(Box::new(ast::BinaryExpr {
                 left: Expr::Constant(CompiledConstant::Integer(0), syntax.into(), ()),
                 op: BinaryInfixOperator::Math(Minus),
                 right: Expr::Constant(CompiledConstant::Integer(0), syntax.into(), ()),
@@ -432,7 +431,7 @@ impl SyntaxVisitor<ast::Expr<()>> for MELCompiler {
                 location: syntax.into(),
             })));
         } else if walker.node().grammar_name() == "mul" {
-            return Ok(Expr::BinaryExpr(Arc::new(ast::BinaryExpr {
+            return Ok(Expr::BinaryExpr(Box::new(ast::BinaryExpr {
                 left: Expr::Constant(CompiledConstant::Integer(0), syntax.into(), ()),
                 op: BinaryInfixOperator::Math(Multiply),
                 right: Expr::Constant(CompiledConstant::Integer(0), syntax.into(), ()),
@@ -440,7 +439,7 @@ impl SyntaxVisitor<ast::Expr<()>> for MELCompiler {
                 location: syntax.into(),
             })));
         } else if walker.node().grammar_name() == "div" {
-            return Ok(Expr::BinaryExpr(Arc::new(ast::BinaryExpr {
+            return Ok(Expr::BinaryExpr(Box::new(ast::BinaryExpr {
                 left: Expr::Constant(CompiledConstant::Integer(0), syntax.into(), ()),
                 op: BinaryInfixOperator::Math(Divide),
                 right: Expr::Constant(CompiledConstant::Integer(0), syntax.into(), ()),
@@ -448,7 +447,7 @@ impl SyntaxVisitor<ast::Expr<()>> for MELCompiler {
                 location: syntax.into(),
             })));
         } else if walker.node().grammar_name() == "modulo" {
-            return Ok(Expr::BinaryExpr(Arc::new(ast::BinaryExpr {
+            return Ok(Expr::BinaryExpr(Box::new(ast::BinaryExpr {
                 left: Expr::Constant(CompiledConstant::Integer(0), syntax.into(), ()),
                 op: BinaryInfixOperator::Math(Modulo),
                 right: Expr::Constant(CompiledConstant::Integer(0), syntax.into(), ()),
@@ -488,7 +487,7 @@ impl SyntaxVisitor<ast::Expr<()>> for MELCompiler {
         expr.right = right;
         expr.location = syntax.into();
 
-        Ok(BinaryExpr(Arc::new(expr)))
+        Ok(BinaryExpr(Box::new(expr)))
     }
 
     fn visit_ternary_expr(
@@ -527,7 +526,7 @@ impl SyntaxVisitor<ast::Expr<()>> for MELCompiler {
 
         let no = driver.visit(walker.node(), self)?;
 
-        Ok(TernaryExpr(Arc::new(ast::TernaryExpr {
+        Ok(TernaryExpr(Box::new(ast::TernaryExpr {
             condition,
             yes,
             no,
@@ -653,7 +652,7 @@ impl SyntaxVisitor<ast::Expr<()>> for MELCompiler {
         walker.goto_first_child();
 
         if walker.node().grammar_name() == "eq" {
-            return Ok(Expr::BinaryExpr(Arc::new(ast::BinaryExpr {
+            return Ok(Expr::BinaryExpr(Box::new(ast::BinaryExpr {
                 left: Expr::Constant(CompiledConstant::Integer(0), syntax.into(), ()),
                 op: BinaryInfixOperator::Comparison(Eq),
                 right: Expr::Constant(CompiledConstant::Integer(0), syntax.into(), ()),
@@ -661,7 +660,7 @@ impl SyntaxVisitor<ast::Expr<()>> for MELCompiler {
                 location: syntax.into(),
             })));
         } else if walker.node().grammar_name() == "lt" {
-            return Ok(Expr::BinaryExpr(Arc::new(ast::BinaryExpr {
+            return Ok(Expr::BinaryExpr(Box::new(ast::BinaryExpr {
                 left: Expr::Constant(CompiledConstant::Integer(0), syntax.into(), ()),
                 op: BinaryInfixOperator::Comparison(Lt),
                 right: Expr::Constant(CompiledConstant::Integer(0), syntax.into(), ()),
@@ -669,7 +668,7 @@ impl SyntaxVisitor<ast::Expr<()>> for MELCompiler {
                 location: syntax.into(),
             })));
         } else if walker.node().grammar_name() == "lte" {
-            return Ok(Expr::BinaryExpr(Arc::new(ast::BinaryExpr {
+            return Ok(Expr::BinaryExpr(Box::new(ast::BinaryExpr {
                 left: Expr::Constant(CompiledConstant::Integer(0), syntax.into(), ()),
                 op: BinaryInfixOperator::Comparison(Lte),
                 right: Expr::Constant(CompiledConstant::Integer(0), syntax.into(), ()),
@@ -677,7 +676,7 @@ impl SyntaxVisitor<ast::Expr<()>> for MELCompiler {
                 location: syntax.into(),
             })));
         } else if walker.node().grammar_name() == "gt" {
-            return Ok(Expr::BinaryExpr(Arc::new(ast::BinaryExpr {
+            return Ok(Expr::BinaryExpr(Box::new(ast::BinaryExpr {
                 left: Expr::Constant(CompiledConstant::Integer(0), syntax.into(), ()),
                 op: BinaryInfixOperator::Comparison(Gt),
                 right: Expr::Constant(CompiledConstant::Integer(0), syntax.into(), ()),
@@ -685,7 +684,7 @@ impl SyntaxVisitor<ast::Expr<()>> for MELCompiler {
                 location: syntax.into(),
             })));
         } else if walker.node().grammar_name() == "gte" {
-            return Ok(Expr::BinaryExpr(Arc::new(ast::BinaryExpr {
+            return Ok(Expr::BinaryExpr(Box::new(ast::BinaryExpr {
                 left: Expr::Constant(CompiledConstant::Integer(0), syntax.into(), ()),
                 op: BinaryInfixOperator::Comparison(Gte),
                 right: Expr::Constant(CompiledConstant::Integer(0), syntax.into(), ()),
@@ -693,7 +692,7 @@ impl SyntaxVisitor<ast::Expr<()>> for MELCompiler {
                 location: syntax.into(),
             })));
         } else if walker.node().grammar_name() == "ne" {
-            return Ok(Expr::BinaryExpr(Arc::new(ast::BinaryExpr {
+            return Ok(Expr::BinaryExpr(Box::new(ast::BinaryExpr {
                 left: Expr::Constant(CompiledConstant::Integer(0), syntax.into(), ()),
                 op: BinaryInfixOperator::Comparison(Ne),
                 right: Expr::Constant(CompiledConstant::Integer(0), syntax.into(), ()),
@@ -701,7 +700,7 @@ impl SyntaxVisitor<ast::Expr<()>> for MELCompiler {
                 location: syntax.into(),
             })));
         } else if walker.node().grammar_name() == "regex_eq" {
-            return Ok(Expr::BinaryExpr(Arc::new(ast::BinaryExpr {
+            return Ok(Expr::BinaryExpr(Box::new(ast::BinaryExpr {
                 left: Expr::Constant(CompiledConstant::Integer(0), syntax.into(), ()),
                 op: BinaryInfixOperator::Comparison(ast::ComparisonOperator::Re),
                 right: Expr::Constant(CompiledConstant::Integer(0), syntax.into(), ()),
@@ -709,7 +708,7 @@ impl SyntaxVisitor<ast::Expr<()>> for MELCompiler {
                 location: syntax.into(),
             })));
         } else if walker.node().grammar_name() == "ipmatch" {
-            return Ok(Expr::BinaryExpr(Arc::new(ast::BinaryExpr {
+            return Ok(Expr::BinaryExpr(Box::new(ast::BinaryExpr {
                 left: Expr::Constant(CompiledConstant::Integer(0), syntax.into(), ()),
                 op: BinaryInfixOperator::Comparison(ast::ComparisonOperator::IP),
                 right: Expr::Constant(CompiledConstant::Integer(0), syntax.into(), ()),
@@ -717,7 +716,7 @@ impl SyntaxVisitor<ast::Expr<()>> for MELCompiler {
                 location: syntax.into(),
             })));
         } else if walker.node().grammar_name() == "not_ipmatch" {
-            return Ok(Expr::BinaryExpr(Arc::new(ast::BinaryExpr {
+            return Ok(Expr::BinaryExpr(Box::new(ast::BinaryExpr {
                 left: Expr::Constant(CompiledConstant::Integer(0), syntax.into(), ()),
                 op: BinaryInfixOperator::Comparison(ast::ComparisonOperator::NIP),
                 right: Expr::Constant(CompiledConstant::Integer(0), syntax.into(), ()),
@@ -761,7 +760,7 @@ impl SyntaxVisitor<ast::Expr<()>> for MELCompiler {
             syntax
         );
 
-        Ok(MemberAccess(Arc::new(ast::MemberAccessExpression {
+        Ok(MemberAccess(Box::new(ast::MemberAccessExpression {
             base,
             member: (*member).clone(),
             oper: ast::MemberAccessOperator::MemberAccess,
@@ -796,7 +795,7 @@ impl SyntaxVisitor<ast::Expr<()>> for MELCompiler {
         expr.right = right;
         expr.location = syntax.into();
 
-        Ok(PrefixExpr(Arc::new(expr)))
+        Ok(PrefixExpr(Box::new(expr)))
     }
 }
 

@@ -21,7 +21,6 @@ use std::{
     collections::HashMap,
     fmt::{Debug, Display},
     net::{IpAddr, Ipv4Addr},
-    sync::Arc,
     vec,
 };
 
@@ -296,7 +295,7 @@ impl BuiltinFunctionOptimizer<Analyzed> for IpBuiltinOptimizer {
                     },
                 ))
             }
-            _ => Ok(Expr::FunctionCall(Arc::new(call.clone()))),
+            _ => Ok(Expr::FunctionCall(Box::new(call.clone()))),
         }
     }
 }
@@ -320,7 +319,7 @@ impl BuiltinFunctionOptimizer<Analyzed> for RegexBuiltinOptimizer {
                 text_location.clone(),
                 Analyzed { tipe: Type::Regex },
             )),
-            _ => Ok(Expr::FunctionCall(Arc::new(call.clone()))),
+            _ => Ok(Expr::FunctionCall(Box::new(call.clone()))),
         }
     }
 }
@@ -417,7 +416,7 @@ impl AstVisitor<Expr<Analyzed>, Analyzed, AnalysisLocatableError> for MelOptimiz
                     location: ast.location.clone(),
                 })
         } else {
-            Ok(Expr::FunctionCall(Arc::new(semi_optimized_function_call)))
+            Ok(Expr::FunctionCall(Box::new(semi_optimized_function_call)))
         }
     }
 
@@ -426,7 +425,7 @@ impl AstVisitor<Expr<Analyzed>, Analyzed, AnalysisLocatableError> for MelOptimiz
         _ast: &Identifier<Analyzed>,
         _driver: &AstVisitorDriver,
     ) -> AstVisitorResult<Expr<Analyzed>, AnalysisLocatableError> {
-        Ok(Expr::Identifier(Arc::new(_ast.clone())))
+        Ok(Expr::Identifier(Box::new(_ast.clone())))
     }
 
     fn visit_binary_expr(
@@ -467,10 +466,10 @@ impl AstVisitor<Expr<Analyzed>, Analyzed, AnalysisLocatableError> for MelOptimiz
                         },
                     ))
                 } else {
-                    Ok(Expr::BinaryExpr(Arc::new(semi_optimized_binary_expr)))
+                    Ok(Expr::BinaryExpr(Box::new(semi_optimized_binary_expr)))
                 }
             }
-            _ => Ok(Expr::BinaryExpr(Arc::new(semi_optimized_binary_expr))),
+            _ => Ok(Expr::BinaryExpr(Box::new(semi_optimized_binary_expr))),
         }
     }
 
@@ -486,7 +485,7 @@ impl AstVisitor<Expr<Analyzed>, Analyzed, AnalysisLocatableError> for MelOptimiz
         let condition_c = match condition {
             Expr::Constant(CompiledConstant::Boolean(b), _, _) => b,
             _ => {
-                return Ok(Expr::TernaryExpr(Arc::new(ast.clone())));
+                return Ok(Expr::TernaryExpr(Box::new(ast.clone())));
             }
         };
 
@@ -498,7 +497,7 @@ impl AstVisitor<Expr<Analyzed>, Analyzed, AnalysisLocatableError> for MelOptimiz
         _ast: &ast::MemberAccessExpression<Analyzed>,
         _driver: &AstVisitorDriver,
     ) -> AstVisitorResult<Expr<Analyzed>, AnalysisLocatableError> {
-        Ok(Expr::MemberAccess(Arc::new(_ast.clone())))
+        Ok(Expr::MemberAccess(Box::new(_ast.clone())))
     }
 
     fn visit_prefix_expr(
@@ -532,7 +531,7 @@ impl AstVisitor<Expr<Analyzed>, Analyzed, AnalysisLocatableError> for MelOptimiz
                 },
             ))
         } else {
-            Ok(Expr::PrefixExpr(Arc::new(ast.clone())))
+            Ok(Expr::PrefixExpr(Box::new(ast.clone())))
         }
     }
 

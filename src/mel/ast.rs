@@ -18,7 +18,7 @@
 use crate::mel::grammar::GrammarNode;
 use crate::{common::TextLocation, mel::optimize::CompiledConstant};
 use brooks_macros::{grammar_location, grammar_name};
-use std::{fmt::Debug, sync::Arc};
+use std::fmt::Debug;
 
 #[grammar_name(mel)]
 #[grammar_location]
@@ -171,15 +171,15 @@ pub struct TernaryExpr<A: Debug + Clone> {
 #[grammar_name(expr)]
 #[derive(Debug, Clone)]
 pub enum Expr<A: Debug + Clone> {
-    FunctionCall(Arc<FunctionCall<A>>),
-    BinaryExpr(Arc<BinaryExpr<A>>),
-    PrefixExpr(Arc<PrefixExpr<A>>),
-    TernaryExpr(Arc<TernaryExpr<A>>),
-    Identifier(Arc<Identifier<A>>),
-    ArgumentList(Arc<ArgumentList<A>>),
-    Argument(Arc<Argument<A>>),
+    FunctionCall(Box<FunctionCall<A>>),
+    BinaryExpr(Box<BinaryExpr<A>>),
+    PrefixExpr(Box<PrefixExpr<A>>),
+    TernaryExpr(Box<TernaryExpr<A>>),
+    Identifier(Box<Identifier<A>>),
+    ArgumentList(Box<ArgumentList<A>>),
+    Argument(Box<Argument<A>>),
     Constant(CompiledConstant, TextLocation, A),
-    MemberAccess(Arc<MemberAccessExpression<A>>),
+    MemberAccess(Box<MemberAccessExpression<A>>),
 }
 
 impl<A: Debug + Clone> Expr<A> {
