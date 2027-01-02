@@ -173,7 +173,7 @@ The core of Brooks is a Rust library for parsing and manipulating expressions of
 the MEL. The most up-to-date documentation for the library is available online
 at
 
-[https://cerfcast.github.io/brooks/brooks_lib/index.html](https://cerfcast.github.io/brooks/brooks_lib/index.html)
+[https://devdocs.brooks.rs](https://devdocs.brooks.rs/)
 
 ### Contributing
 
