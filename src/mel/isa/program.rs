@@ -15,18 +15,20 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-//! The ABI of a MEL ISA program.
+//! An assembled MEL ISA program.
 
 use std::fmt::{Debug, Display};
 
+use crate::mel::isa::abi::{Abi, Layout};
+
 #[derive(Debug, Clone)]
-pub enum OperandTypedValue<'a, L: Layout + 'a> {
+pub enum OperandTypedValue<L: Layout> {
     Integer(i64),
-    StringRef(L::MemoryReference<'a>),
-    IdentifierRef(L::MemoryReference<'a>),
+    StringRef(L::MemoryReference),
+    IdentifierRef(L::MemoryReference),
 }
 
-impl<L: Layout> Display for OperandTypedValue<'_, L> {
+impl<L: Layout> Display for OperandTypedValue<L> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             OperandTypedValue::Integer(s) => write!(f, "Integer: {s}"),
@@ -37,11 +39,11 @@ impl<L: Layout> Display for OperandTypedValue<'_, L> {
 }
 
 #[derive(Debug, Clone)]
-pub struct Operand<'a, L: Layout + 'a> {
-    pub value: OperandTypedValue<'a, L>,
+pub struct Operand<L: Layout> {
+    pub value: OperandTypedValue<L>,
 }
 
-impl<L: Layout> Display for Operand<'_, L> {
+impl<L: Layout> Display for Operand<L> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}", self.value)
     }
@@ -65,12 +67,12 @@ impl Display for Operator {
 }
 
 #[derive(Debug, Clone)]
-pub struct Instruction<'a, L: Layout + 'a> {
+pub struct Instruction<L: Layout> {
     pub opcode: Operator,
-    pub operand: Option<Operand<'a, L>>,
+    pub operand: Option<Operand<L>>,
 }
 
-impl<L: Layout> Display for Instruction<'_, L> {
+impl<L: Layout> Display for Instruction<L> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match &self.operand {
             Some(operand) => write!(f, "{}: {}", self.opcode, operand),
@@ -79,37 +81,19 @@ impl<L: Layout> Display for Instruction<'_, L> {
     }
 }
 
-pub trait LayoutReference: Debug + Display + Clone {
-    type Native;
-    fn to_native(&self) -> Self::Native;
+#[derive(Debug)]
+pub struct Program<A: Abi> {
+    pub ops: Vec<Instruction<A::Layout>>,
 }
 
-pub trait Layout: Debug + Default + Clone {
-    type MemoryReference<'a>: LayoutReference
-    where
-        Self: 'a;
-}
-
-pub trait Abi: Debug + Default + Clone {
-    type Layout: Layout;
-}
-
-#[derive(Debug, Clone)]
-pub struct Program<'a, A: Abi> {
-    pub layout: &'a A::Layout,
-    pub ops: Vec<Instruction<'a, A::Layout>>,
-}
-
-impl<'a, A: Abi> Program<'a, A> {
+impl<A: Abi> Program<A> {
     #[allow(clippy::should_implement_trait)]
-    pub fn add(&self, insn: Instruction<'a, A::Layout>) -> Self {
-        let mut s = self.clone();
-        s.ops.push(insn);
-        s
+    pub fn add(&mut self, insn: Instruction<A::Layout>) {
+        self.ops.push(insn);
     }
 }
 
-impl<'a, A: Abi> Display for Program<'a, A> {
+impl<A: Abi> Display for Program<A> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         for (idx, insn) in self.ops.iter().enumerate() {
             if idx != 0 {

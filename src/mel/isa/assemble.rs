@@ -18,9 +18,11 @@
 //! Assemble the bytecode for an analyzed/optimized MEL expression.
 
 use std::fmt::{Debug, Display};
+use std::sync::{Arc, RwLock};
 
 use crate::logging::LogMsgs;
-use crate::mel::isa::program::{Abi, Program};
+use crate::mel::isa::abi::Abi;
+use crate::mel::isa::program::Program;
 
 #[derive(Debug)]
 pub enum AssembleError {
@@ -37,8 +39,8 @@ impl Display for AssembleError {
 
 impl std::error::Error for AssembleError {}
 
-#[derive(Debug)]
-pub struct Assembler<'a, A: Abi> {
-    pub program: Program<'a, A>,
+pub struct Assembler<A: Abi> {
+    pub layout: Arc<RwLock<A::Layout>>,
+    pub program: Program<A>,
     pub log: LogMsgs,
 }

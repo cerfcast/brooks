@@ -18,6 +18,8 @@
 #[cfg(test)]
 pub mod test_assembler {
 
+    use std::sync::{Arc, RwLock};
+
     use crate::{
         environment::scope::Scope,
         mel::{
@@ -30,102 +32,84 @@ pub mod test_assembler {
                 v1::{AbiV1, LayoutV1},
             },
             optimize::MelOptimizer,
-            types::{Type, builtin_function_types},
+            types::{Tuple, Type, builtin_function_types},
         },
     };
 
-    #[test]
-    fn test_basic_v1_abi_assembler() {
-        let expr = "5 + 4";
+    macro_rules! assembler_test {
+        ($program:expr, $tys:expr, $assembled_output:expr $(, $vals:expr, $context_output:expr)?) => {{
+            let compile_result = compile($program);
+            let ast = compile_result.expect("Compilation error");
 
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
+            let driver = AstVisitorDriver {};
 
-        let driver = AstVisitorDriver {};
+            let mut visitor = MelTypeChecker {
+                tys: $tys.clone().into(),
+            };
 
-        let tys = builtin_function_types();
-        let mut visitor = MelTypeChecker { tys: tys.into() };
+            let result = driver.visit(&ast, &mut visitor).expect("Could not analyze");
 
-        let result = driver.visit(&ast, &mut visitor).expect("Could not analyze");
+            let driver = AstVisitorDriver {};
+            let mut visitor = MelOptimizer::new_with_builtin_optimizers();
+            let result = driver
+                .visit(&result, &mut visitor)
+                .expect("Could not analyze");
 
-        let driver = AstVisitorDriver {};
-        let mut visitor = MelOptimizer::new_with_builtin_optimizers();
-        let result = driver
-            .visit(&result, &mut visitor)
-            .expect("Could not analyze");
+            let layout = Arc::<RwLock<LayoutV1>>::new(RwLock::new(LayoutV1::from($tys)));
 
-        let layout = LayoutV1::default();
-        let result = Program::<AbiV1>::assemble(result, &layout)
-            .expect("Could not assemble a valid, analyzed MEL expression");
+            let result = Program::<AbiV1>::assemble(result, layout.clone())
+                .expect("Could not assemble a valid, analyzed MEL expression");
 
-        let expected = "Push: Integer: 9";
+            pretty_assertions::assert_eq!(result.to_string(), $assembled_output);
 
-        pretty_assertions::assert_eq!(result.to_string(), expected)
+            $(
+
+            let mut layout = layout.write().expect("TODO");
+            layout.layout();
+
+            let context = layout
+                .contextualize_values($vals)
+                .expect("Could not create a context from valid values");
+
+            let actual = format!("{context}");
+            pretty_assertions::assert_eq!(actual, $context_output);
+            )?
+        }};
     }
 
     #[test]
-    fn test_basic_v1_abi_assembler_layout() {
-        let expr = "a + b";
+    fn test_basic_v1_abi_assembler_assemble() {
+        let tys = builtin_function_types();
+        let expected_assembled = "Push: Integer: 9";
+        assembler_test!("5 + 4", tys, expected_assembled)
+    }
 
-        let compile_result = compile(expr);
-        let ast = compile_result.expect("Compilation error");
-
-        let driver = AstVisitorDriver {};
-
+    #[test]
+    fn test_basic_v1_abi_assembler_assemble_and_layout() {
         let mut tys = builtin_function_types();
         tys = tys.insert("a", Type::Integer);
         tys = tys.insert("b", Type::Integer);
-        let mut visitor = MelTypeChecker { tys: tys.into() };
-
-        let result = driver.visit(&ast, &mut visitor).expect("Could not analyze");
-
-        let driver = AstVisitorDriver {};
-        let mut visitor = MelOptimizer::new_with_builtin_optimizers();
-        let result = driver
-            .visit(&result, &mut visitor)
-            .expect("Could not analyze");
 
         let mut vals = Scope::<Value>::default();
         vals = vals.insert("a", Value::Integer(5));
         vals = vals.insert("b", Value::Integer(255));
 
-        let layout = LayoutV1::from(vals);
-
-        let result = Program::<AbiV1>::assemble(result, &layout)
-            .expect("Could not assemble a valid, analyzed MEL expression");
-
-        let expected = "Read: Identifier reference to a
+        let expected_assembled = "Read: Identifier reference to a
 Read: Identifier reference to b
 Integer Add";
 
-        pretty_assertions::assert_eq!(result.to_string(), expected);
-        let actual = format!("{layout}");
-        let expected = "000000000000000500000000000000ff
-a: 0x0
-b: 0x8";
-        pretty_assertions::assert_eq!(actual, expected);
+        let expected_context = "000000000000000500000000000000ff";
+        assembler_test!("a + b", tys, expected_assembled, vals, expected_context)
     }
 
     #[test]
-    fn test_basic_v1_assembler_layout() {
-        let mut vals = Scope::<Value>::default();
-        vals = vals.insert("a", Value::Integer(5));
-        vals = vals.insert("b", Value::Integer(255));
-        vals = vals.insert("c", Value::Boolean(true));
-        vals = vals.insert("d", Value::String("Hello, World.".to_string()));
+    fn test_basic_v1_abi_assembler_assemble_and_layout_tuple() {
+        let mut tys = builtin_function_types();
+        let t = Type::Tuple(Tuple {
+            params: vec![Type::Integer, Type::Integer, Type::Boolean],
+        });
+        tys = tys.insert("a", t);
 
-        let layout = LayoutV1::from(vals);
-        let actual = format!("{layout}");
-        let expected = "000000000000000500000000000000ff0100000000000000000000000000000d48656c6c6f2c20576f726c642e000000
-a: 0x0
-b: 0x8
-c: 0x10
-d: 0x18";
-        pretty_assertions::assert_eq!(actual, expected);
-    }
-
-    #[test]
-    fn test_basic_v1_assembler_layout_tuple() {
         let mut vals = Scope::<Value>::default();
         let t = Value::Tuple(vec![
             Value::Integer(5),
@@ -134,34 +118,41 @@ d: 0x18";
         ]);
         vals = vals.insert("a", t);
 
-        let layout = LayoutV1::from(vals);
-        let actual = format!("{layout}");
-        let expected = "0000000000000018000000000000000500000000000000ff0100000000000000
-a: 0x0";
-        pretty_assertions::assert_eq!(actual, expected);
+        let expected_assembled = "Read: Identifier reference to a";
+        let expected_context = "0000000000000018000000000000000500000000000000ff0100000000000000";
+        assembler_test!("a", tys, expected_assembled, vals, expected_context)
+    }
+}
+
+pub mod test_layout {
+
+    use std::assert_matches;
+
+    use crate::{
+        environment::scope::Scope,
+        mel::{
+            interpreter::values::Value,
+            isa::{abi::LayoutError, v1::LayoutV1},
+            types::builtin_function_types,
+        },
+    };
+    #[test]
+    fn test_unsealed_layout_errors() {
+        let tys = builtin_function_types();
+        let layout = LayoutV1::from(tys);
+        let vals = Scope::<Value>::default();
+        assert_matches!(
+            layout.contextualize_values(vals),
+            Err(LayoutError::NotSealed)
+        )
     }
 
     #[test]
-    fn test_basic_v1_assembler_layout_reference() {
-        let mut vals = Scope::<Value>::default();
-        vals = vals.insert("a", Value::Integer(5));
-        vals = vals.insert("b", Value::Integer(255));
-        vals = vals.insert("c", Value::Boolean(true));
-        vals = vals.insert("d", Value::String("Hello, World.".to_string()));
-        vals = vals.insert("e", Value::Boolean(true));
-
-        let layout = LayoutV1::from(vals);
-
-        let ref_a = layout.get_ref("a").expect("Could not get reference");
-        let ref_b = layout.get_ref("b").expect("Could not get reference");
-        let ref_c = layout.get_ref("c").expect("Could not get reference");
-        let ref_d = layout.get_ref("d").expect("Could not get reference");
-        let ref_e = layout.get_ref("e").expect("Could not get reference");
-
-        assert_eq!(ref_a.offset, 0x0);
-        assert_eq!(ref_b.offset, 0x8);
-        assert_eq!(ref_c.offset, 0x10);
-        assert_eq!(ref_d.offset, 0x18);
-        assert_eq!(ref_e.offset, 0x18 + 0x8 + 0x10);
+    fn test_sealed_layout_no_errors() {
+        let tys = builtin_function_types();
+        let mut layout = LayoutV1::from(tys);
+        let vals = Scope::<Value>::default();
+        layout.layout();
+        assert_matches!(layout.contextualize_values(vals), Ok(_))
     }
 }

@@ -20,6 +20,7 @@
 use std::{
     collections::HashMap,
     fmt::{Debug, Display},
+    sync::{Arc, RwLock},
 };
 
 use crate::{
@@ -34,13 +35,12 @@ use crate::{
         },
         interpreter::values::Value,
         isa::{
+            abi::{Abi, Layout, LayoutError, LayoutReference},
             assemble::{AssembleError, Assembler},
-            program::{
-                Abi, Instruction, Layout, LayoutReference, Operand, OperandTypedValue, Operator,
-                Program,
-            },
+            program::{Instruction, Operand, OperandTypedValue, Operator, Program},
         },
         optimize::CompiledConstant,
+        types::Type,
     },
 };
 
@@ -53,17 +53,27 @@ impl Abi for AbiV1 {
 
 #[derive(Debug, Clone, Default)]
 pub struct LayoutV1 {
-    pub memory: Vec<u8>,
     pub hoffset: usize,
+    pub tys: Scope<(Type, bool)>,
     pub refs: HashMap<String, usize>,
+    pub sealed: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct LayoutV1Context(Vec<u8>);
+
+impl Display for LayoutV1Context {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        for b in &self.0 {
+            write!(f, "{b:02x}")?
+        }
+
+        write!(f, "")
+    }
 }
 
 impl Display for LayoutV1 {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        for b in &self.memory[0..self.hoffset] {
-            write!(f, "{b:02x}")?
-        }
-
         // TODO: Decide if this nicety is worthwhile.
         let mut sorted_refs = self.refs.clone().into_iter().collect::<Vec<_>>();
         sorted_refs.sort_by(|(l, _), (r, _)| l.cmp(r));
@@ -77,154 +87,142 @@ impl Display for LayoutV1 {
 }
 
 impl LayoutV1 {
-    pub fn get_ref<'a>(&'a self, identifier: &str) -> Option<LayoutReferenceV1<'a>> {
-        self.refs.get(identifier).map(|o| LayoutReferenceV1 {
-            layout: self,
-            offset: *o,
-            identifier: identifier.to_string(),
-        })
-    }
-    pub fn layout_value(offset: usize, value: &Value, mut memory: Vec<u8>) -> (usize, Vec<u8>) {
-        match value {
-            Value::Integer(i) => {
-                let mut memory = if offset + 8 >= memory.len() {
-                    memory.resize(memory.len() + offset + 8, 0u8);
-                    memory
-                } else {
-                    memory
-                };
-
-                memory[offset..offset + 8].copy_from_slice(&i.to_be_bytes());
-                (offset + 8, memory)
-            }
-            Value::Unsigned(u) => {
-                let mut memory = if offset + 8 >= memory.len() {
-                    memory.resize(memory.len() + offset + 8, 0u8);
-                    memory
-                } else {
-                    memory
-                };
-
-                memory[offset..offset + 8].copy_from_slice(&u.to_be_bytes());
-                (offset + 8, memory)
-            }
-            Value::Real(r) => {
-                let mut memory = if offset + 8 >= memory.len() {
-                    memory.resize(memory.len() + offset + 8, 0u8);
-                    memory
-                } else {
-                    memory
-                };
-
-                memory[offset..offset + 8].copy_from_slice(&r.to_be_bytes());
-                (offset + 8, memory)
-            }
-            Value::Boolean(b) => {
-                let mut memory = if offset + 8 >= memory.len() {
-                    memory.resize(memory.len() + offset + 8, 0u8);
-                    memory
-                } else {
-                    memory
-                };
-
-                memory[offset..offset + 8].copy_from_slice(&[0u8; 8]);
-                memory[offset] = *b as u8;
-                (offset + 8, memory)
-            }
-            Value::String(s) => {
-                let padded_s_len = ((s.len() + 8) / 8) * 8;
-                let required_s_len = 8 + padded_s_len;
-
-                let mut memory = if offset + required_s_len >= memory.len() {
-                    memory.resize(memory.len() + offset + required_s_len, 0u8);
-                    memory
-                } else {
-                    memory
-                };
-
-                memory[offset..offset + 8].copy_from_slice(&s.len().to_be_bytes());
-                memory[offset + 8..offset + 8 + s.len()].copy_from_slice(s.as_bytes());
-                (offset + required_s_len, memory)
-            }
-            Value::Tuple(t) => {
+    fn layout_type(offset: usize, ty: &Type) -> usize {
+        match ty {
+            Type::Integer | Type::Real | Type::Boolean | Type::Unsigned => offset + 8,
+            Type::Tuple(t) => {
+                let mut final_offset = offset;
                 // Reserve 8 bytes at the front for the total memory needed for all the
                 // values in the tuple. We will write into it after we have laid out all the values.
-                let original_offset = offset;
-                let mut final_offset = offset;
-
-                let mut memory = if offset + 8 >= memory.len() {
-                    memory.resize(memory.len() + original_offset + 8, 0u8);
-                    memory
-                } else {
-                    memory
-                };
 
                 final_offset += 8;
 
-                for value in t {
-                    (final_offset, memory) = Self::layout_value(final_offset, value, memory);
+                for ty in &t.params {
+                    final_offset = Self::layout_type(final_offset, ty);
                 }
 
-                let total_size = final_offset - (original_offset + 8);
-                memory[original_offset..original_offset + 8]
-                    .copy_from_slice(&total_size.to_be_bytes());
-                (final_offset, memory)
+                final_offset
             }
             _ => todo!(),
         }
     }
-}
 
-impl From<Scope<Value>> for LayoutV1 {
-    fn from(value: Scope<Value>) -> Self {
-        let mut memory: Vec<u8> = vec![0u8; 5000];
-        let mut coffset = 0usize;
-        let mut refs: HashMap<String, usize> = HashMap::new();
+    fn contextualize_value_at_offset(
+        context: &mut [u8],
+        offset: usize,
+        value: &Value,
+    ) -> Result<(), LayoutError> {
+        match value {
+            Value::Integer(i) => context[offset..offset + 8].copy_from_slice(&i.to_be_bytes()),
+            Value::Real(r) => context[offset..offset + 8].copy_from_slice(&r.to_be_bytes()),
+            Value::Boolean(b) => {
+                context[offset] = *b as u8;
+            }
+            Value::Tuple(t) => {
+                let mut write_offset = offset;
+                // Skip the 8 bytes that will hold the size of the total memory needed for all the
+                // values in the tuple. We will write into it after we have contextualized all the values.
+
+                write_offset += 8;
+
+                for elem in t {
+                    Self::contextualize_value_at_offset(context, write_offset, elem)?;
+                    write_offset = Self::layout_type(write_offset, &Into::<Type>::into(elem));
+                }
+
+                // The size does _not_ include the size of the size field. Got that?
+                let tuple_size: u64 = (write_offset - (offset + 8)) as u64;
+
+                context[offset..offset + 8].copy_from_slice(&tuple_size.to_be_bytes());
+            }
+            _ => todo!(),
+        }
+        Ok(())
+    }
+
+    pub fn layout(&mut self) {
+        if self.sealed {
+            return;
+        }
+
+        self.sealed = true;
 
         // TODO: Decide if this nicety is worthwhile.
-        let mut sorted_items = value.items.into_iter().collect::<Vec<_>>();
-        sorted_items.sort_by(|(l, _), (r, _)| l.cmp(r));
+        let mut sorted_items = self.tys.items.clone().into_iter().collect::<Vec<_>>();
+        sorted_items.sort_by_key(|(l, _)| l.clone());
 
-        for (name, value) in sorted_items {
-            refs.insert(name, coffset);
-            (coffset, memory) = LayoutV1::layout_value(coffset, &value, memory);
+        for (name, (ty, used)) in sorted_items {
+            if !used {
+                continue;
+            }
+            self.refs.insert(name, self.hoffset);
+            self.hoffset = LayoutV1::layout_type(self.hoffset, &ty);
+        }
+    }
+
+    pub fn contextualize_values(
+        &self,
+        values: Scope<Value>,
+    ) -> Result<LayoutV1Context, LayoutError> {
+        if !self.sealed {
+            return Err(LayoutError::NotSealed);
+        }
+
+        let mut memory = vec![0u8; self.hoffset];
+
+        for (name, value) in &values.items {
+            if let Some(offset) = self.refs.get(name) {
+                Self::contextualize_value_at_offset(&mut memory, *offset, value)?;
+            }
+        }
+
+        Ok(LayoutV1Context(memory))
+    }
+}
+
+impl From<Scope<Type>> for LayoutV1 {
+    fn from(value: Scope<Type>) -> Self {
+        let mut tys = Scope::<(Type, bool)>::default();
+
+        for (name, ty) in value.items {
+            tys = tys.insert(&name, (ty, false))
         }
 
         Self {
-            memory,
-            refs,
-            hoffset: coffset,
+            hoffset: 0,
+            tys,
+            refs: HashMap::new(),
+            sealed: false,
         }
     }
 }
 
 /// A reference to a value that will be laid out in memory.
 #[derive(Debug, Clone)]
-pub struct LayoutReferenceV1<'a> {
-    pub layout: &'a LayoutV1,
-    pub offset: usize,
+pub struct LayoutReferenceV1 {
+    pub layout: Arc<RwLock<LayoutV1>>,
     pub identifier: String,
 }
 
-impl<'a> Display for LayoutReferenceV1<'a> {
+impl Display for LayoutReferenceV1 {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "to {}", self.identifier)
     }
 }
 
-impl<'a> LayoutReference for LayoutReferenceV1<'a> {
+impl LayoutReference for LayoutReferenceV1 {
     type Native = usize;
 
     fn to_native(&self) -> Self::Native {
-        self.offset
+        0usize
     }
 }
 
 impl Layout for LayoutV1 {
-    type MemoryReference<'a> = LayoutReferenceV1<'a>;
+    type MemoryReference = LayoutReferenceV1;
 }
 
-impl<'a> AstVisitor<(), Analyzed, Box<AssembleError>> for Assembler<'a, AbiV1> {
+impl AstVisitor<(), Analyzed, Box<AssembleError>> for Assembler<AbiV1> {
     fn visit_function_call(
         &mut self,
         _ast: &FunctionCall<Analyzed>,
@@ -239,14 +237,12 @@ impl<'a> AstVisitor<(), Analyzed, Box<AssembleError>> for Assembler<'a, AbiV1> {
         _driver: &AstVisitorDriver,
     ) -> AstVisitorResult<(), Box<AssembleError>> {
         let r = self
-            .program
-            .layout
             .get_ref(&_ast.identifier)
             .ok_or(AssembleError::InvalidIdentifier(_ast.identifier.clone()))?;
 
-        self.program = self.program.add(Instruction {
+        self.program.add(Instruction {
             opcode: Operator::Read,
-            operand: Some(Operand::<LayoutV1> {
+            operand: Some(Operand {
                 value: OperandTypedValue::IdentifierRef(r),
             }),
         });
@@ -262,7 +258,7 @@ impl<'a> AstVisitor<(), Analyzed, Box<AssembleError>> for Assembler<'a, AbiV1> {
         driver.visit(&ast.left, self)?;
         driver.visit(&ast.right, self)?;
 
-        self.program = match &ast.op {
+        match &ast.op {
             BinaryInfixOperator::Math(math_operator) => match math_operator {
                 ast::MathOperator::Plus => self.program.add(Instruction::<LayoutV1> {
                     opcode: Operator::IntegerAdd,
@@ -286,7 +282,7 @@ impl<'a> AstVisitor<(), Analyzed, Box<AssembleError>> for Assembler<'a, AbiV1> {
     ) -> AstVisitorResult<(), Box<AssembleError>> {
         let constant = &ast.0;
 
-        self.program = match constant {
+        match constant {
             CompiledConstant::Integer(i) => self.program.add(Instruction::<LayoutV1> {
                 opcode: Operator::Push,
                 operand: Some(Operand::<LayoutV1> {
@@ -323,18 +319,36 @@ impl<'a> AstVisitor<(), Analyzed, Box<AssembleError>> for Assembler<'a, AbiV1> {
     }
 }
 
-impl<'a> Program<'a, AbiV1> {
+impl Assembler<AbiV1> {
+    pub fn get_ref(&self, identifier: &str) -> Option<LayoutReferenceV1> {
+        let mut locked = self
+            .layout
+            .write()
+            .expect("Could not get write access to assembler's layout");
+        if let Some((ty, _)) = locked.tys.lookup(identifier) {
+            locked.tys = locked.tys.insert(identifier, (ty, true));
+
+            Some(LayoutReferenceV1 {
+                layout: self.layout.clone(),
+                identifier: identifier.to_string(),
+            })
+        } else {
+            None
+        }
+    }
+}
+
+impl Program<AbiV1> {
     /// TODO
     pub fn assemble(
         value: Expr<Analyzed>,
-        layout: &'a LayoutV1,
-    ) -> Result<Program<'a, AbiV1>, AssembleError> {
+        layout: Arc<RwLock<LayoutV1>>,
+    ) -> Result<Program<AbiV1>, AssembleError> {
         let driver = AstVisitorDriver {};
-        let mut assembler = Assembler {
-            program: Program {
-                layout,
-                ops: Default::default(),
-            },
+
+        let mut assembler = Assembler::<AbiV1> {
+            layout,
+            program: Program { ops: vec![] },
             log: LogMsgs::default(),
         };
 

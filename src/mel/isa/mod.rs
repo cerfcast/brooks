@@ -18,6 +18,7 @@
 //! MEL ISA -- a MEL Bytecode.
 //!
 
+pub mod abi;
 pub mod assemble;
 pub mod program;
 
