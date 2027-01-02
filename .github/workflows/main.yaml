@@ -105,21 +105,10 @@ jobs:
       - name: List file permissions
         shell: sh
         run: ls -latr target/doc
-      - name: Upload
-        uses: actions/upload-pages-artifact@v5
+      - name: Deploy
+        uses: cloudflare/wrangler-action@v4
+        working-directory: target/doc/
         with:
-          path: target/doc
-  generate-docs-post:
-    name: Generate Docs (Post)
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      actions: read
-      pages: write
-      id-token: write
-    needs: generate-docs-build
-    steps:
-      - name: Deploy Docs
-        uses: actions/deploy-pages@v5
-
-
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy . --project-name=brooks-lib-docs
